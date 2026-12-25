@@ -16,3 +16,9 @@ Secrets.xcconfig
 .DS_Store
 __pycache__/
 node_modules/
+
+# Test output
+build-test/
+*.xcresult
+*.log
+shots/

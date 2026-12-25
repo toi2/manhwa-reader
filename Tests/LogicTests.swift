@@ -1,0 +1,152 @@
+import SwiftData
+import XCTest
+@testable import ManhwaReader
+
+@MainActor
+final class LogicTests: XCTestCase {
+    override func setUp() async throws {
+        for manga in try Store.context.fetch(FetchDescriptor<Manga>()) { Store.context.delete(manga) }
+        Store.save()
+        AppSettings.shared.incognito = false
+    }
+
+    private func series(_ id: String, source: String = "mangadex", chapters: ClosedRange<Int> = 1...5) -> Manga {
+        let manga = Library.manga(for: SManga(id: id, title: "Series \(id)"), sourceID: source)
+        for n in chapters {
+            let c = Chapter(mangaKey: manga.key, remoteID: "c\(n)", name: "Chapter \(n)")
+            Store.context.insert(c)
+            c.manga = manga
+            c.number = Double(n)
+            c.sourceOrder = chapters.upperBound - n
+        }
+        manga.recount()
+        return manga
+    }
+
+    func testChapterNumbers() {
+        XCTAssertEqual("Chapter 12.5: The End".chapterNumber, 12.5)
+        XCTAssertEqual("Vol. 2 Ch. 7".chapterNumber, 7)
+        XCTAssertEqual("Episode 39: The Tavern".chapterNumber, 39)
+        XCTAssertNil("Prologue".chapterNumber)
+    }
+
+    func testReadingAndResume() {
+        let manga = series("a")
+        XCTAssertEqual(Library.resumeChapter(manga)?.number, 1)
+        Library.setRead(manga.chapters.filter { $0.number <= 2 }, true)
+        XCTAssertEqual(manga.unreadCount, 3)
+        XCTAssertEqual(Library.resumeChapter(manga)?.number, 3)
+        let fourth = manga.chapters.first { $0.number == 4 }!
+        fourth.lastPage = 6
+        XCTAssertEqual(Library.resumeChapter(manga)?.number, 4)
+    }
+
+    func testBackupRoundTrip() throws {
+        let manga = series("b")
+        Library.add(manga, to: [Store.category(named: "Reading")])
+        let first = manga.chapters.first { $0.number == 1 }!
+        Library.setRead([first], true)
+        Library.recordHistory(first)
+        let data = try Backup.export()
+        Store.context.delete(manga)
+        Store.save()
+        XCTAssertEqual(try Backup.restore(data), 1)
+        let back = try XCTUnwrap(Store.manga("mangadex|b"))
+        XCTAssertTrue(back.inLibrary)
+        XCTAssertEqual(back.totalCount, 5)
+        XCTAssertEqual(back.unreadCount, 4)
+        XCTAssertEqual(back.categories.map(\.name), ["Reading"])
+        XCTAssertNotNil(back.chapters.first { $0.number == 1 }?.history)
+        // Restoring twice must not create copies.
+        _ = try Backup.restore(data)
+        XCTAssertEqual(back.chapters.count, 5)
+    }
+
+    func testBackupRejectsOtherFiles() {
+        XCTAssertThrowsError(try Backup.restore(Data("{}".utf8)))
+        XCTAssertThrowsError(try MihonBackup.candidates(Data([0x1f, 0x8b, 8, 0, 1])))
+    }
+
+    func testMihonBackup() throws {
+        let file = Data(base64Encoded: "H4sIAAAAAAAC/+Pax8gxf/eM6+uXnr+uJKStn5uYl56ob2yUYm6WYmipa5FoYKprkpJkoGuZlmykm2qQZGBmYpGWapliIMUbnJ+Tr+CTWpaak5mX3sSowMWln5yRWFCSWqRfIcTpDGEqGCowajD4MjA02DcxKqEo4YYr0QMpYvQ9e6bHHqc5RgoMYHMYHDoYGSYxsnMwLmCbsZWdS4qDVYhJv0KK3y+/RCFRIS2xLL+0KLMkdQEbgxA3F3tQamIK0HkCDKvYRLg4fEHec0mtEID7GQBin83tAQEAAA==")!
+        let list = try MihonBackup.candidates(file)
+        XCTAssertEqual(list.count, 1)
+        let item = try XCTUnwrap(list.first)
+        XCTAssertEqual(item.title, "Solo Leveling")
+        XCTAssertEqual(item.category, "Reading")
+        XCTAssertEqual(item.readNumbers, [1, 1.1])
+        XCTAssertEqual(item.bookmarks, [1.1])
+        XCTAssertEqual(item.malID, 121_496)
+        XCTAssertEqual(item.direct?.id, "32d76d19-8a05-4db0-9fc2-e0b0648fe9d0")
+    }
+
+    func testTitleMatching() {
+        XCTAssertEqual(Importer.similarity("Solo Leveling", "solo-leveling!"), 1)
+        XCTAssertLessThan(Importer.similarity("Solo Leveling", "Solo Leveling: Ragnarok"), 0.8)
+        let c = ImportCandidate(id: "1", title: "Same name", detail: "", malID: 5)
+        XCTAssertEqual(Importer.score(c, SManga(id: "x", title: "Same name", malID: 6)), 0)
+        XCTAssertEqual(Importer.score(c, SManga(id: "x", title: "Other", malID: 5)), 1)
+    }
+
+    func testRepositories() throws {
+        let native = #"{"name":"Mine","sources":[{"id":"x","name":"X","lang":"en","version":"1","type":"js","url":"x.js"}]}"#
+        let a = try RepoParser.parse(Data(native.utf8), repoURL: "https://example.com/repo/index.json")
+        XCTAssertEqual(a.items.first?.codeURL, "https://example.com/repo/x.js")
+        let mihon = #"[{"name":"Tachiyomi: Some Site","pkg":"a.b","apk":"a.apk","lang":"ko","code":1,"version":"1.4.1","nsfw":1,"sources":[{"name":"Some Site","lang":"ko","id":"1","baseUrl":"https://example.com"}]}]"#
+        let b = try RepoParser.parse(Data(mihon.utf8), repoURL: "https://example.com/index.min.json").items.first
+        XCTAssertEqual(b?.name, "Some Site")
+        XCTAssertEqual(b?.kind, .mihon)
+        XCTAssertEqual(b?.nsfw, true)
+        XCTAssertThrowsError(try RepoParser.parse(Data("hi".utf8), repoURL: "https://example.com"))
+    }
+
+    func testPluginEngine() async throws {
+        let code = """
+        var source = {
+          popular: function (page) {
+            var rows = html.select('<ul><li><a href="/a">One</a></li><li><a href="/b">Two</a></li></ul>', 'li a');
+            return { items: rows.map(function (r) { return { id: r.attr.href, title: r.text }; }), hasNext: page < 2 };
+          },
+          search: function () { throw new Error('nope'); }
+        };
+        """
+        let source = JSSource(name: "Test", code: code)
+        let result = try await source.popular(page: 1)
+        XCTAssertEqual(result.items.map(\.title), ["One", "Two"])
+        XCTAssertEqual(result.items.first?.id, "/a")
+        XCTAssertTrue(result.hasNext)
+        do { _ = try await source.search("x", page: 1); XCTFail("Should fail") } catch { XCTAssertTrue(error.localizedDescription.contains("nope")) }
+        let again = try await source.popular(page: 2)
+        XCTAssertFalse(again.hasNext)
+    }
+
+    func testTrackingOnlyMovesForward() {
+        let manga = series("t", chapters: 1...10)
+        let record = TrackingRecord(malID: 1, title: "t")
+        Store.context.insert(record)
+        manga.tracking = record
+        record.progress = 5
+        record.totalChapters = 10
+        Tracker.shared.chapterFinished(manga, number: 3)
+        XCTAssertEqual(record.progress, 5)
+        Tracker.shared.chapterFinished(manga, number: 10)
+        XCTAssertEqual(record.progress, 10)
+        XCTAssertEqual(record.status, .completed)
+    }
+
+    func testLiveSources() async throws {
+        let dex = MangaDexSource()
+        let popular = try await dex.popular(page: 1)
+        XCTAssertFalse(popular.items.isEmpty)
+        let found = try await dex.search("Who Made Me a Princess", page: 1)
+        XCTAssertFalse(found.items.isEmpty)
+        SourceManager.shared.prepare()
+        let pepper = try SourceManager.shared.source("peppercarrot")
+        let id = try await pepper.popular(page: 1).items[0].id
+        let manga = Library.manga(for: SManga(id: id, title: "Pepper"), sourceID: "peppercarrot")
+        try await Library.refresh(manga)
+        XCTAssertGreaterThan(manga.totalCount, 30)
+        let pages = try await pepper.pages(manga.chapters[0].remoteID)
+        XCTAssertGreaterThan(pages.count, 2)
+    }
+}

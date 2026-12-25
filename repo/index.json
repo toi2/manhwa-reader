@@ -1,0 +1,15 @@
+{
+  "name": "Manhwa Reader sources",
+  "sources": [
+    {
+      "id": "peppercarrot",
+      "name": "Pepper&Carrot",
+      "lang": "en",
+      "version": "1.0.0",
+      "type": "js",
+      "url": "peppercarrot.js",
+      "baseUrl": "https://www.peppercarrot.com",
+      "nsfw": false
+    }
+  ]
+}
