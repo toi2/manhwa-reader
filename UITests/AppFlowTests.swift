@@ -17,12 +17,25 @@ final class AppFlowTests: XCTestCase {
         if !element.waitForExistence(timeout: seconds) { snap("missing"); XCTFail("Not found: \(element)") }
     }
 
+    /// A tap can get lost while the app is still opening, so this checks that the tab changed.
+    private func openTab(_ name: String) {
+        let tab = app.tabBars.buttons[name]
+        wait(tab)
+        for _ in 0..<3 {
+            tab.tap()
+            sleep(1)
+            if tab.isSelected { return }
+        }
+        snap("missing")
+        XCTFail("Could not open the \(name) tab")
+    }
+
     func testReadAComic() {
         app.launchArguments = ["-inMemory"]
         app.launch()
         snap("01-library-empty")
 
-        app.tabBars.buttons["Browse"].tap()
+        openTab("Browse")
         wait(app.staticTexts["Pepper&Carrot"])
         snap("02-browse")
         app.staticTexts["Pepper&Carrot"].firstMatch.tap()
@@ -74,15 +87,15 @@ final class AppFlowTests: XCTestCase {
         sleep(1)
         snap("11-details-after")
 
-        app.tabBars.buttons["Library"].tap()
+        openTab("Library")
         sleep(1)
         snap("12-library")
-        app.tabBars.buttons["History"].tap()
+        openTab("History")
         wait(app.buttons["Resume"].firstMatch)
         snap("13-history")
-        app.tabBars.buttons["Updates"].tap()
+        openTab("Updates")
         snap("14-updates")
-        app.tabBars.buttons["More"].tap()
+        openTab("More")
         snap("15-more")
         app.buttons["Statistics"].firstMatch.tap()
         sleep(1)
@@ -99,7 +112,7 @@ final class AppFlowTests: XCTestCase {
     func testMangaDexAndExtensions() {
         app.launchArguments = ["-inMemory", "-theme", "dark", "-amoled", "YES"]
         app.launch()
-        app.tabBars.buttons["Browse"].tap()
+        openTab("Browse")
         wait(app.staticTexts["MangaDex"])
         app.staticTexts["MangaDex"].firstMatch.tap()
         wait(app.buttons["mangaCard"].firstMatch)
@@ -120,13 +133,13 @@ final class AppFlowTests: XCTestCase {
             app.buttons["closeReader"].tap()
             sleep(1)
         }
-        app.tabBars.buttons["Browse"].tap()
+        openTab("Browse")
         app.tabBars.buttons["Browse"].tap()
         wait(app.buttons["Extensions"])
         app.buttons["Extensions"].tap()
         sleep(4)
         snap("22-extensions")
-        app.tabBars.buttons["More"].tap()
+        openTab("More")
         app.buttons["Settings"].firstMatch.tap()
         app.buttons["Appearance"].firstMatch.tap()
         sleep(1)
@@ -137,7 +150,7 @@ final class AppFlowTests: XCTestCase {
     private func readPaged(_ mode: String, forward: (XCUIElement) -> Void) {
         app.launchArguments = ["-inMemory", "-readerMode", mode]
         app.launch()
-        app.tabBars.buttons["Browse"].tap()
+        openTab("Browse")
         wait(app.staticTexts["Pepper&Carrot"])
         app.staticTexts["Pepper&Carrot"].firstMatch.tap()
         wait(app.buttons["mangaCard"].firstMatch)
