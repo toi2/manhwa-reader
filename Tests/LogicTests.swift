@@ -173,4 +173,54 @@ final class LogicTests: XCTestCase {
         XCTAssertTrue(manga.chapters.allSatisfy { $0.externalURL?.hasPrefix("https://www.webtoons.com") == true })
         XCTAssertNotNil(Library.resumeChapter(manga))
     }
+
+    func testMigration() async throws {
+        SourceManager.shared.prepare()
+        // The same comic on a pretend old source, partly read.
+        let old = series("pepper-old", source: "old", chapters: 1...6)
+        old.title = "Pepper & Carrot"
+        Library.add(old, to: [Store.category(named: "Reading")])
+        Library.setRead(old.chapters.filter { $0.number <= 3 }, true)
+        Library.setBookmarked(old.chapters.filter { $0.number == 2 }, true)
+        old.chapters.first { $0.number == 4 }?.lastPage = 2
+        let record = TrackingRecord(malID: 7, title: "x")
+        Store.context.insert(record)
+        old.tracking = record
+
+        let migrator = Migrator()
+        migrator.load(target: "peppercarrot")
+        await migrator.findMatches(on: "peppercarrot")
+        let row = try XCTUnwrap(migrator.rows.first)
+        XCTAssertEqual(row.state, .found)
+        XCTAssertTrue(row.selected)
+        await migrator.moveSelected(to: "peppercarrot")
+        XCTAssertEqual(migrator.rows.first?.state, .moved)
+
+        let new = try XCTUnwrap(Store.manga("peppercarrot|pepper-and-carrot"))
+        XCTAssertTrue(new.inLibrary)
+        XCTAssertFalse(old.inLibrary)
+        XCTAssertEqual(new.readCount, 3)
+        XCTAssertEqual(new.bookmarkCount, 1)
+        XCTAssertEqual(new.chapters.first { $0.number == 4 }?.lastPage, 2)
+        XCTAssertEqual(new.categories.map(\.name), ["Reading"])
+        XCTAssertEqual(new.tracking?.malID, 7)
+    }
+
+    func testMigrationKeepsProgressWhenTargetIsEmpty() async throws {
+        SourceManager.shared.prepare()
+        let old = series("solo", source: "old")
+        Library.add(old, to: [])
+        Library.setRead(old.chapters, true)
+        let empty = SourceRecord(id: "empty", name: "Empty", lang: "en", version: "1", kind: .js)
+        empty.code = "var source = { details: function (id) { return { id: id, title: 'Solo' }; }, chapters: function () { return []; } };"
+        empty.trusted = true
+        Store.context.insert(empty)
+        defer { SourceManager.shared.uninstall(empty) }
+        do {
+            _ = try await Library.migrate(old, to: SManga(id: "x", title: "Solo"), sourceID: "empty")
+            XCTFail("Should refuse")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("no chapters")) }
+        XCTAssertTrue(old.inLibrary)
+        XCTAssertEqual(old.readCount, 5)
+    }
 }

@@ -171,6 +171,8 @@ enum Library {
         let new = manga(for: item, sourceID: sourceID)
         guard new.key != old.key else { throw AppError("This is the same series on the same source.") }
         try await refresh(new)
+        // Without chapters there is nowhere to keep the reading progress.
+        guard !new.chapters.isEmpty else { throw AppError("\(SourceManager.shared.name(sourceID)) has no chapters for \"\(new.title)\", so nothing was moved.") }
         let read = Set(old.chapters.filter(\.read).map(\.number))
         let marked = Set(old.chapters.filter(\.bookmarked).map(\.number))
         let pages = Dictionary(old.chapters.filter(\.started).map { ($0.number, $0.lastPage) }, uniquingKeysWith: max)

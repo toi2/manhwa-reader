@@ -373,13 +373,23 @@ struct MigrateTab: View {
     @Query(filter: #Predicate<Manga> { $0.inLibrary }, sort: \Manga.title) private var library: [Manga]
 
     var body: some View {
-        List(library) { manga in
-            NavigationLink { MigrateView(manga: manga) } label: {
-                HStack(spacing: 12) {
-                    CoverImage(url: manga.coverURL, width: 150).frame(width: 40, height: 56).clipShape(.rect(cornerRadius: 5))
-                    VStack(alignment: .leading) {
-                        Text(manga.title).lineLimit(2)
-                        Text(SourceManager.shared.name(manga.sourceID)).font(.caption).foregroundStyle(.secondary)
+        List {
+            if !library.isEmpty {
+                Section {
+                    NavigationLink { BulkMigrateView() } label: { Label("Move several series", systemImage: "arrow.left.arrow.right").font(.body.weight(.medium)) }
+                }
+                .listRowBackground(Color.clear)
+            }
+            Section("Move one series") {
+                ForEach(library) { manga in
+                    NavigationLink { MigrateView(manga: manga) } label: {
+                        HStack(spacing: 12) {
+                            CoverImage(url: manga.coverURL, width: 150).frame(width: 40, height: 56).clipShape(.rect(cornerRadius: 5))
+                            VStack(alignment: .leading) {
+                                Text(manga.title).lineLimit(2)
+                                Text(SourceManager.shared.name(manga.sourceID)).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
                     }
                 }
             }
@@ -414,5 +424,78 @@ struct MigrateView: View {
                 }
             } message: { Text("Read chapters, bookmarks, categories and tracking will move to \"\($0.item.title)\" on \(SourceManager.shared.name($0.source)).") }
             .errorAlert($errorText)
+    }
+}
+
+/// Moves many series to one source at once.
+struct BulkMigrateView: View {
+    @StateObject private var migrator = Migrator()
+    @State private var target = ""
+    @State private var job: Task<Void, Never>?
+
+    /// WEBTOON can only be searched by link, so it cannot be matched automatically.
+    private var targets: [SourceRecord] { SourceManager.shared.active().filter { $0.id != "webtoon" } }
+    private var selected: Int { migrator.rows.filter(\.selected).count }
+    private var hasMatches: Bool { migrator.rows.contains { $0.state == .found } }
+
+    var body: some View {
+        List {
+            Section {
+                Picker("Move to", selection: $target) { ForEach(targets) { Text($0.name).tag($0.id) } }.disabled(migrator.isRunning)
+            } footer: { Text("Read chapters, bookmarks, categories and tracking move too. Downloads do not.") }
+            Section {
+                ForEach($migrator.rows) { $row in
+                    Button { row.selected.toggle() } label: {
+                        HStack(spacing: 12) {
+                            if row.state == .found { Image(systemName: row.selected ? "checkmark.circle.fill" : "circle").font(.title3) }
+                            CoverImage(url: row.manga.coverURL, width: 150).frame(width: 40, height: 56).clipShape(.rect(cornerRadius: 5))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(row.manga.title).foregroundStyle(Color.primary).lineLimit(2)
+                                status(row).font(.caption)
+                            }
+                        }
+                    }
+                    .disabled(migrator.isRunning || row.state != .found || row.chapters == 0)
+                    .accessibilityIdentifier("migrateRow")
+                    .accessibilityAddTraits(row.selected ? .isSelected : [])
+                }
+            }
+        }
+        .screenBackground()
+        .navigationTitle("Move several series")
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay { if migrator.rows.isEmpty, !target.isEmpty { ContentUnavailableView("Nothing to move", systemImage: "checkmark", description: Text("Everything in your library is already on this source.")) } }
+        .onAppear { if target.isEmpty { target = targets.first?.id ?? "" } }
+        .onChange(of: target) { _, new in migrator.load(target: new) }
+        .onDisappear { job?.cancel() }
+        .safeAreaInset(edge: .bottom) {
+            Group {
+                if migrator.isRunning {
+                    HStack { ProgressView(); Text("Working…"); Spacer(); Button("Stop") { job?.cancel() }.buttonStyle(.bordered) }
+                } else if hasMatches {
+                    Button { job = Task { await migrator.moveSelected(to: target) } } label: { Text("Move \(selected) series").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent).controlSize(.large).disabled(selected == 0)
+                } else {
+                    Button { job = Task { await migrator.findMatches(on: target) } } label: { Text("Find matches").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent).controlSize(.large).disabled(migrator.rows.isEmpty)
+                }
+            }
+            .padding()
+            .background(.regularMaterial)
+        }
+    }
+
+    @ViewBuilder private func status(_ row: Migrator.Row) -> some View {
+        switch row.state {
+        case .waiting: Text("\(SourceManager.shared.name(row.manga.sourceID)) · \(row.manga.totalCount) chapters").foregroundStyle(.secondary)
+        case .working: Text("Working…").foregroundStyle(.blue)
+        case .notFound: Label("No match", systemImage: "questionmark").foregroundStyle(.orange)
+        case .moved: Label("Moved", systemImage: "checkmark").foregroundStyle(.green)
+        case .failed(let text): Label(text, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+        case .found:
+            Text("Found: \(row.match?.title ?? "") · \(row.chapters) chapters (now \(row.manga.totalCount))").foregroundStyle(.secondary)
+            if row.chapters == 0 { Text("No chapters there, so it cannot be moved.").foregroundStyle(.orange) }
+            else if row.missingRead > 0 { Text("\(row.missingRead) chapters you read are missing there.").foregroundStyle(.orange) }
+        }
     }
 }
