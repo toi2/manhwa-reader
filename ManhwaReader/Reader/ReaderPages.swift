@@ -91,9 +91,11 @@ final class ReaderController: UIViewController, UICollectionViewDataSource, UICo
         lastSize = view.bounds.size
         let keep = current
         zoomView.zoomScale = 1
-        zoomView.frame = view.bounds
+        // Not `frame`, which is unreliable on a mirrored view.
+        zoomView.bounds = CGRect(origin: .zero, size: view.bounds.size)
+        zoomView.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
         zoomView.contentSize = view.bounds.size
-        collection.frame = view.bounds
+        collection.frame = CGRect(origin: .zero, size: view.bounds.size)
         layout.invalidateLayout()
         collection.reloadData()
         collection.layoutIfNeeded()
@@ -122,8 +124,9 @@ final class ReaderController: UIViewController, UICollectionViewDataSource, UICo
         layout.minimumInteritemSpacing = 0
         layout.invalidateLayout()
         collection.isPagingEnabled = config.mode.isPaged
-        // Mirroring the strip gives right-to-left order. Each cell is mirrored back.
-        collection.transform = config.mode == .rightToLeft ? CGAffineTransform(scaleX: -1, y: 1) : .identity
+        // Mirroring gives right-to-left order, and each cell is mirrored back. This must be on zoomView,
+        // because zooming resets the transform of the view inside it.
+        zoomView.transform = config.mode == .rightToLeft ? CGAffineTransform(scaleX: -1, y: 1) : .identity
         view.backgroundColor = config.background
         collection.backgroundColor = config.background
     }
