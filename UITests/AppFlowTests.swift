@@ -59,8 +59,12 @@ final class AppFlowTests: XCTestCase {
         sleep(1)
         snap("09-reader-settings")
         app.buttons["Reading mode, Default (Webtoon)"].firstMatch.tap()
+        wait(app.buttons["Left to right"].firstMatch)
+        sleep(1)
         app.buttons["Left to right"].firstMatch.tap()
         sleep(1)
+        snap("09b-mode-chosen")
+        wait(app.buttons["Reading mode, Left to right"], 5)
         app.swipeDown(velocity: .fast)
         app.swipeDown(velocity: .fast)
         sleep(2)
@@ -104,6 +108,18 @@ final class AppFlowTests: XCTestCase {
         app.buttons.matching(identifier: "mangaCard").element(boundBy: 1).tap()
         sleep(6)
         snap("21-mangadex-details")
+        if app.buttons["resumeButton"].exists {
+            app.buttons["resumeButton"].tap()
+            wait(app.images["Page 1"])
+            sleep(6)
+            for _ in 0..<3 { app.collectionViews["readerPages"].swipeUp(); sleep(1) }
+            sleep(3)
+            snap("21b-mangadex-reader")
+            app.collectionViews["readerPages"].tap()
+            wait(app.buttons["closeReader"])
+            app.buttons["closeReader"].tap()
+            sleep(1)
+        }
         app.tabBars.buttons["Browse"].tap()
         app.tabBars.buttons["Browse"].tap()
         wait(app.buttons["Extensions"])
@@ -116,4 +132,36 @@ final class AppFlowTests: XCTestCase {
         sleep(1)
         snap("23-appearance")
     }
+
+    /// Opens Pepper&Carrot in a page-by-page mode and turns pages in the given direction.
+    private func readPaged(_ mode: String, forward: (XCUIElement) -> Void) {
+        app.launchArguments = ["-inMemory", "-readerMode", mode]
+        app.launch()
+        app.tabBars.buttons["Browse"].tap()
+        wait(app.staticTexts["Pepper&Carrot"])
+        app.staticTexts["Pepper&Carrot"].firstMatch.tap()
+        wait(app.buttons["mangaCard"].firstMatch)
+        app.buttons["mangaCard"].firstMatch.tap()
+        wait(app.buttons["resumeButton"])
+        app.buttons["Download"].firstMatch.tap()
+        wait(app.buttons["Downloaded"].firstMatch, 90)
+        snap("30-\(mode)-downloaded")
+        app.buttons["resumeButton"].tap()
+        let pages = app.collectionViews["readerPages"]
+        wait(pages)
+        wait(app.staticTexts["1 / 5"])
+        forward(pages)
+        wait(app.staticTexts["2 / 5"], 10)
+        sleep(2)
+        snap("31-\(mode)-page-2")
+        // Tapping the forward side turns the page too.
+        pages.coordinate(withNormalizedOffset: CGVector(dx: mode == "rightToLeft" ? 0.1 : 0.9, dy: 0.5)).tap()
+        wait(app.staticTexts["3 / 5"], 10)
+        pages.doubleTap()
+        sleep(2)
+        snap("32-\(mode)-zoomed")
+    }
+
+    func testLeftToRight() { readPaged("leftToRight") { $0.swipeLeft() } }
+    func testRightToLeft() { readPaged("rightToLeft") { $0.swipeRight() } }
 }

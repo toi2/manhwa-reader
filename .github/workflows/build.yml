@@ -21,7 +21,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Make the Xcode project
         run: |
@@ -41,7 +41,9 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             2>&1 | tee build.log | grep -E "error:|warning: .*swift|BUILD|\*\*" || { grep -E "error:" build.log | sort -u; exit 1; }
 
+      # Changes are tested on the dev branch before they reach main.
       - name: Test on a simulated iPhone
+        if: github.ref != 'refs/heads/main'
         run: |
           set -o pipefail
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'Pro' in x['name'] and 'iPhone' in x['name']][-1])")
@@ -52,13 +54,13 @@ jobs:
             2>&1 | tee test.log | grep -E "error:|Test Case.*(passed|failed)|\*\*"
 
       - name: Save screenshots
-        if: always()
+        if: always() && github.ref != 'refs/heads/main'
         run: |
           mkdir -p shots
           [ -d tests.xcresult ] && xcrun xcresulttool export attachments --path tests.xcresult --output-path shots || true
 
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - uses: actions/upload-artifact@v7
+        if: always() && github.ref != 'refs/heads/main'
         with:
           name: screenshots
           path: shots/
@@ -72,7 +74,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --out dist/source.json
           ls -la dist
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ManhwaReader
           path: dist/
