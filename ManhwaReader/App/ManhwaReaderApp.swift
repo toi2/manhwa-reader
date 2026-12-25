@@ -52,14 +52,21 @@ final class Router: ObservableObject {
     }
     @Published var reading: Reading?
     @Published var website: Website?
+    /// The app cannot see how far you read on a website, so it asks when the page closes.
+    @Published var askFinished: Chapter?
+    private var onWebsite: Chapter?
+
+    func websiteClosed() {
+        if let chapter = onWebsite, !chapter.read, !AppSettings.shared.incognito { askFinished = chapter }
+        onWebsite = nil
+    }
 
     func read(_ chapter: Chapter) {
         if let link = chapter.externalURL {
             open(link)
-            // The app cannot see how far you read on a website, so opening counts as reading.
-            guard !AppSettings.shared.incognito else { return }
+            onWebsite = chapter
             Library.recordHistory(chapter)
-            if !chapter.read { Library.setRead([chapter], true) }
+            Store.save()
         } else if let manga = chapter.manga { reading = Reading(manga: manga, chapter: chapter) }
     }
 

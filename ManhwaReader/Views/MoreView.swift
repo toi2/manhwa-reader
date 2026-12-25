@@ -14,6 +14,9 @@ struct MoreView: View {
                     Toggle(isOn: $settings.incognito) { row("Incognito mode", "Pauses history and tracking", "eyeglasses") }
                 }
                 Section {
+                    NavigationLink { MALView() } label: { Label("MyAnimeList", systemImage: "arrow.triangle.2.circlepath") }
+                }
+                Section {
                     NavigationLink { DownloadQueueView() } label: { Label("Download queue", systemImage: "square.and.arrow.down.on.square").badge(downloads.queued.count) }
                     NavigationLink { CategoriesView() } label: { Label("Categories", systemImage: "tag") }
                     NavigationLink { StatisticsView() } label: { Label("Statistics", systemImage: "chart.bar") }
@@ -215,6 +218,7 @@ struct ImportView: View {
     @State private var loading = false
     @State private var errorText: String?
     @State private var job: Task<Void, Never>?
+    @State private var searching: ImportCandidate?
 
     private var needsLogin: Bool { if case .mal = kind { !mal.isLoggedIn } else { false } }
     private var selected: Int { importer.candidates.lazy.filter(\.selected).count }
@@ -228,12 +232,21 @@ struct ImportView: View {
         .task(id: mal.isLoggedIn) { await load() }
         .onDisappear { job?.cancel() }
         .errorAlert($errorText)
+        .sheet(item: $searching) { item in
+            NavigationStack {
+                GlobalSearchView(initial: item.title) { source, found in
+                    searching = nil
+                    Task { await importer.use(found, from: source, for: item.id) }
+                }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { searching = nil } } }
+            }
+        }
     }
 
     private var list: some View {
         List {
             ForEach($importer.candidates) { $item in
-                Button { item.selected.toggle() } label: {
+                Button { if item.state == .notFound { searching = item } else { item.selected.toggle() } } label: {
                     HStack(spacing: 12) {
                         Image(systemName: item.selected ? "checkmark.circle.fill" : "circle").font(.title3)
                         CoverImage(url: item.cover, width: 150).frame(width: 44, height: 62).clipShape(.rect(cornerRadius: 6))
@@ -281,7 +294,7 @@ struct ImportView: View {
         case .waiting: EmptyView()
         case .working: Text("Searching…").font(.caption).foregroundStyle(.blue)
         case .matched(let source): Label("Added from \(source)", systemImage: "checkmark").font(.caption).foregroundStyle(.green)
-        case .notFound: Label("Not found on your sources", systemImage: "questionmark").font(.caption).foregroundStyle(.orange)
+        case .notFound: Label("Not found. Tap to search, or paste a WEBTOON link.", systemImage: "magnifyingglass").font(.caption).foregroundStyle(.orange)
         case .failed(let text): Label(text, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.red)
         }
     }

@@ -110,6 +110,10 @@ final class AppFlowTests: XCTestCase {
         snap("14-updates")
         openTab("More")
         snap("15-more")
+        app.buttons["MyAnimeList"].firstMatch.tap()
+        sleep(1)
+        snap("15b-mal")
+        app.navigationBars.buttons.firstMatch.tap()
         app.buttons["Statistics"].firstMatch.tap()
         sleep(1)
         snap("16-statistics")
@@ -212,5 +216,8 @@ final class AppFlowTests: XCTestCase {
         app.buttons["chapterRow"].firstMatch.tap()
         sleep(8)
         snap("43-webtoon-episode")
+        for name in ["Close", "Done"] where app.buttons[name].firstMatch.exists { app.buttons[name].firstMatch.tap(); break }
+        sleep(2)
+        snap("44-webtoon-closed")
     }
 }

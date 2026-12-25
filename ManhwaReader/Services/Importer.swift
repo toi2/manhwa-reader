@@ -56,6 +56,14 @@ final class Importer: ObservableObject {
         }
     }
 
+    /// Imports one series with a match the user picked by hand.
+    func use(_ item: SManga, from source: String, for id: String) async {
+        guard let index = candidates.firstIndex(where: { $0.id == id }) else { return }
+        candidates[index].direct = (source, item.id)
+        candidates[index].state = .working
+        do { candidates[index].state = try await importOne(candidates[index]) } catch { candidates[index].state = .failed(error.localizedDescription) }
+    }
+
     private func importOne(_ c: ImportCandidate) async throws -> ImportCandidate.State {
         let manga: Manga
         if let direct = c.direct {

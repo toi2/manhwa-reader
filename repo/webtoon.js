@@ -41,9 +41,10 @@ var source = {
       webURL: address(id, 'list')
     };
   },
-  // The feed holds the newest episodes only. The app keeps older ones it has already seen.
+  // The feed holds the newest episodes only. Older ones are numbered links that WEBTOON itself
+  // sends to the right page, so their real names are unknown until they are opened.
   chapters: function (id) {
-    return feed(id).items.map(function (x) {
+    var recent = feed(id).items.map(function (x) {
       var link = tag(x, 'link');
       var number = /episode_no=(\d+)/.exec(link);
       var time = Date.parse(tag(x, 'pubDate'));
@@ -57,6 +58,15 @@ var source = {
         externalURL: link
       };
     });
+    var numbers = recent.map(function (c) { return c.number; }).filter(function (n) { return n > 0; });
+    var first = numbers.length ? Math.min.apply(null, numbers) : 1;
+    for (var n = first - 1; n >= 1; n--) {
+      recent.push({
+        id: String(n), name: 'Episode ' + n, number: n, scanlator: 'WEBTOON', placeholder: true,
+        externalURL: address(id, 'episode-' + n + '/viewer') + '&episode_no=' + n
+      });
+    }
+    return recent;
   },
   pages: function () { throw new Error('This episode opens on the WEBTOON website.'); }
 };

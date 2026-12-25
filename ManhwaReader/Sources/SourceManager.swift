@@ -83,7 +83,7 @@ final class SourceManager: ObservableObject {
         dex.trusted = true
         dex.baseURL = "https://mangadex.org"
 
-        bundled("webtoon", "WEBTOON", lang: "all", version: "1.0.0", site: "https://www.webtoons.com")
+        bundled("webtoon", "WEBTOON", lang: "all", version: "1.1.0", site: "https://www.webtoons.com")
         bundled("peppercarrot", "Pepper&Carrot", lang: "en", version: "1.0.0", site: "https://www.peppercarrot.com")
         if ((try? Store.context.fetchCount(FetchDescriptor<ExtensionRepo>())) ?? 0) == 0 && (!UserDefaults.standard.bool(forKey: "didAddRepo") || ProcessInfo.processInfo.arguments.contains("-inMemory")) {
             Store.context.insert(ExtensionRepo(url: Self.officialRepo, name: "Manhwa Reader sources"))

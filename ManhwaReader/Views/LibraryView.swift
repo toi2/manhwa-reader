@@ -53,6 +53,7 @@ struct LibraryView: View {
             .navigationDestination(for: Manga.self) { MangaDetailView(manga: $0) }
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search your library")
             .toolbar {
+                NavigationLink { MALView() } label: { Label("MyAnimeList", systemImage: "arrow.triangle.2.circlepath") }
                 Button("Filter and sort", systemImage: filter.isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") { showOptions = true }
             }
             .sheet(isPresented: $showOptions) { LibraryOptions(filter: $filter).presentationDetents([.medium, .large]) }
@@ -91,6 +92,7 @@ struct LibraryView: View {
                 if all.isEmpty {
                     ContentUnavailableView("Your library is empty", systemImage: "books.vertical", description: Text("Find a series in Browse and tap Add to Library."))
                         .padding(.top, 80)
+                    NavigationLink("Import from MyAnimeList") { ImportView(kind: .mal) }.buttonStyle(.borderedProminent)
                 } else {
                     ContentUnavailableView("Nothing here", systemImage: "magnifyingglass", description: Text("Try another category or change the filters.")).padding(.top, 80)
                 }

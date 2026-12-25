@@ -57,16 +57,19 @@ enum Library {
                 chapter.manga = manga
             }
             let isNew = chapter.number < 0
-            chapter.name = item.name
+            let placeholder = item.placeholder == true
+            if isNew || !placeholder {
+                chapter.name = item.name
+                chapter.dateUpload = item.date.map { Date(timeIntervalSince1970: $0) }
+                chapter.externalURL = item.externalURL
+            }
             chapter.number = max(0, item.number ?? item.name.chapterNumber ?? 0)
             chapter.scanlator = item.scanlator ?? ""
-            chapter.dateUpload = item.date.map { Date(timeIntervalSince1970: $0) }
             chapter.sourceOrder = index
-            chapter.externalURL = item.externalURL
             if isNew {
                 // A new upload of a chapter that was already read should not come back as unread.
                 chapter.read = chapter.number > 0 && (chapter.number <= progress || readNumbers.contains(chapter.number))
-                chapter.isUpdate = !firstLoad && manga.inLibrary && !chapter.read
+                chapter.isUpdate = !firstLoad && manga.inLibrary && !chapter.read && !placeholder
                 if chapter.isUpdate { added += 1 }
             }
         }
@@ -94,9 +97,11 @@ enum Library {
     // MARK: Library membership
 
     static func add(_ manga: Manga, to categories: [MangaCategory]) {
-        if !manga.inLibrary { manga.inLibrary = true; manga.dateAdded = .now }
+        let isNew = !manga.inLibrary
+        if isNew { manga.inLibrary = true; manga.dateAdded = .now }
         manga.categories = categories
         Store.save()
+        if isNew { Task { await Tracker.shared.linkIfListed(manga) } }
     }
 
     static func remove(_ manga: Manga) {

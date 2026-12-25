@@ -83,13 +83,48 @@ final class Tracker {
         markRead(manga, upTo: record.progress)
     }
 
-    func pullAll() async throws {
-        let list = Dictionary(try await MALClient.shared.wholeList().map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for manga in Store.library() {
-            guard let record = manga.tracking, !record.needsSync, let item = list[record.malID] else { continue }
-            apply(item, to: record)
-            markRead(manga, upTo: record.progress)
+    private var listTask: (made: Date, task: Task<[MALManga], Error>)?
+
+    /// Your whole MyAnimeList, kept for ten minutes so adding many series asks only once.
+    private func myList(fresh: Bool = false) async throws -> [MALManga] {
+        if !fresh, let saved = listTask, saved.made.timeIntervalSinceNow > -600 { return try await saved.task.value }
+        let task = Task { try await MALClient.shared.wholeList() }
+        listTask = (.now, task)
+        do { return try await task.value } catch { listTask = nil; throw error }
+    }
+
+    /// Sends waiting changes, links library series that are on your list, and brings progress into the app.
+    func syncAll() async throws -> (linked: Int, marked: Int) {
+        await sendPending()
+        let list = try await myList(fresh: true)
+        let byID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let library = Store.library()
+        let readBefore = library.reduce(0) { $0 + $1.readCount }
+        var linked = 0
+        for manga in library {
+            if let record = manga.tracking {
+                guard !record.needsSync, let item = byID[record.malID] else { continue }
+                apply(item, to: record)
+                markRead(manga, upTo: record.progress)
+            } else if let item = Self.match(manga, in: list) {
+                link(manga, to: item)
+                linked += 1
+            }
         }
+        return (linked, library.reduce(0) { $0 + $1.readCount } - readBefore)
+    }
+
+    /// Links a series that was just added, if it is already on your list.
+    func linkIfListed(_ manga: Manga) async {
+        guard MALClient.shared.isLoggedIn, manga.tracking == nil, let list = try? await myList() else { return }
+        guard manga.modelContext != nil, manga.inLibrary, manga.tracking == nil, let item = Self.match(manga, in: list) else { return }
+        link(manga, to: item)
+    }
+
+    /// Only the same MyAnimeList number or an identical title counts, so progress never lands on the wrong series.
+    static func match(_ manga: Manga, in list: [MALManga]) -> MALManga? {
+        let wanted = ImportCandidate(id: manga.key, title: manga.title, detail: "", malID: manga.malID)
+        return list.first { Importer.score(wanted, SManga(id: "", title: $0.title, altTitles: $0.allTitles, malID: $0.id)) >= 0.98 }
     }
 
     private func apply(_ item: MALManga, to record: TrackingRecord) {
@@ -108,5 +143,34 @@ final class Tracker {
         guard progress > 0 else { return }
         let done = manga.chapters.filter { !$0.read && $0.number > 0 && $0.number <= Double(progress) }
         if !done.isEmpty { Library.setRead(done, true, sync: false) }
+    }
+}
+
+/// Runs the sync and reports how it went, for the buttons on screen.
+@MainActor
+final class MALSync: ObservableObject {
+    static let shared = MALSync()
+    @Published private(set) var isRunning = false
+    @Published var message: String?
+    private var lastRun = Date.distantPast
+
+    func run() async {
+        guard !isRunning else { return }
+        isRunning = true
+        defer { isRunning = false }
+        do {
+            let result = try await Tracker.shared.syncAll()
+            lastRun = .now
+            message = "\(result.linked) series newly linked.\n\(result.marked) chapters marked as read."
+        } catch { message = "Could not sync. \(error.localizedDescription)" }
+    }
+
+    /// When the app opens: at most every 30 minutes, and without any messages.
+    func runQuietly() async {
+        guard MALClient.shared.isLoggedIn, AppSettings.shared.autoSync, !isRunning else { return }
+        guard lastRun.timeIntervalSinceNow < -1800 else { await Tracker.shared.sendPending(); return }
+        isRunning = true
+        defer { isRunning = false }
+        if (try? await Tracker.shared.syncAll()) != nil { lastRun = .now }
     }
 }

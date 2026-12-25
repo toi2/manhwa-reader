@@ -25,6 +25,12 @@ struct MangaDetailView: View {
         return manga.sortAscending ? newestFirst.reversed() : newestFirst
     }
 
+    /// Explains a list that does not start at the beginning.
+    private var missingNote: String? {
+        guard !chapters.isEmpty, let first = manga.chapters.map(\.number).filter({ $0 > 0 }).min(), first >= 2 else { return nil }
+        return "\(SourceManager.shared.name(manga.sourceID)) does not have the chapters before \(first.chapterText). Publishers often have them removed."
+    }
+
     /// Everything that changes which chapters are visible.
     private var listKey: [AnyHashable] {
         [manga.totalCount, manga.unreadCount, manga.bookmarkCount, manga.downloadedCount, manga.onlyUnread, manga.onlyBookmarked,
@@ -42,6 +48,7 @@ struct MangaDetailView: View {
                     Text(manga.totalCount == 0 ? "This source has no readable chapters for this series. Try searching for it on another source." : "No chapters match your filters.")
                         .foregroundStyle(.secondary).listRowBackground(Color.clear)
                 }
+                if let missingNote { Text(missingNote).font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear) }
             } header: {
                 HStack {
                     Text("\(chapters.count) chapter\(chapters.count == 1 ? "" : "s")").font(.headline).foregroundStyle(.primary)

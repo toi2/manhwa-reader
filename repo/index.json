@@ -15,7 +15,7 @@
       "id": "webtoon",
       "name": "WEBTOON",
       "lang": "all",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "type": "js",
       "url": "webtoon.js",
       "baseUrl": "https://www.webtoons.com",

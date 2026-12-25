@@ -141,7 +141,7 @@ struct MALLoginSection: View {
                 Button {
                     working = true
                     Task {
-                        do { try await mal.login() } catch is CancellationError {} catch { errorText = error.localizedDescription }
+                        do { try await mal.login(); await MALSync.shared.run() } catch is CancellationError {} catch { errorText = error.localizedDescription }
                         working = false
                     }
                 } label: { HStack { Text("Log in to MyAnimeList"); if working { Spacer(); ProgressView() } } }

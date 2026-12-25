@@ -26,6 +26,8 @@ struct SChapter: Codable, Hashable {
     var date: Double?
     /// Set when the chapter can only be read on the publisher's website.
     var externalURL: String?
+    /// True when only the number is known. It never replaces a real name and never counts as new.
+    var placeholder: Bool?
 }
 
 struct SPage: Codable, Hashable {

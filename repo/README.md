@@ -16,7 +16,7 @@ Define a global `source` object. `peppercarrot.js` is a working example.
 | `pages(chapterId)` | `[{ url, headers? }]` |
 
 - `manga`: `id`, `title`, and optionally `altTitles`, `cover`, `author`, `artist`, `synopsis`, `genres`, `status`, `webURL`, `malID`
-- `chapter`: `id`, `name`, and optionally `number`, `scanlator`, `date` (seconds since 1970), `externalURL`
+- `chapter`: `id`, `name`, and optionally `number`, `scanlator`, `date` (seconds since 1970), `externalURL`, `placeholder` (true when only the number is known)
 
 Helpers: `http.get(url, headers)`, `http.post(url, body, headers)`, `http.json(url, headers)`, `html.select(text, css)`, `html.first(text, css)`. HTML results have `text`, `html` and `attr`. Requests are blocking, so there is no need for promises.
 

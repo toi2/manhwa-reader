@@ -18,13 +18,17 @@ struct RootView: View {
             MoreView().tabItem { Label("More", systemImage: "ellipsis") }
         }
         .fullScreenCover(item: $router.reading) { ReaderView(manga: $0.manga, chapter: $0.chapter).modifier(Themed()).overlay { shield } }
-        .sheet(item: $router.website) { SafariView(url: $0.url).ignoresSafeArea() }
+        .sheet(item: $router.website, onDismiss: router.websiteClosed) { SafariView(url: $0.url).ignoresSafeArea() }
+        .alert("Did you finish it?", isPresented: Binding(get: { router.askFinished != nil }, set: { if !$0 { router.askFinished = nil } }), presenting: router.askFinished) { chapter in
+            Button("Mark as read") { Library.setRead([chapter], true) }
+            Button("Not yet", role: .cancel) {}
+        } message: { Text($0.name) }
         .overlay { shield }
         .modifier(Themed())
         .onChange(of: phase) { _, new in
             covered = settings.appLock && new != .active
             if new == .background, settings.appLock { locked = true }
-            if new == .active { Task { await Tracker.shared.sendPending() } }
+            if new == .active { Task { await MALSync.shared.runQuietly() } }
         }
         .task {
             DownloadManager.shared.start()

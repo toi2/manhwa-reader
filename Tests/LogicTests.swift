@@ -168,7 +168,11 @@ final class LogicTests: XCTestCase {
         old.read = true
         old.externalURL = "https://www.webtoons.com"
         try await Library.refresh(manga)
-        XCTAssertGreaterThan(manga.totalCount, 10)
+        // The feed has 20 episodes. Older ones come from their numbers.
+        XCTAssertGreaterThan(manga.totalCount, 600)
+        XCTAssertEqual(Set(manga.chapters.map(\.number)).count, manga.totalCount)
+        XCTAssertEqual(manga.chapters.first { $0.number == 1 }?.name, "Ep. 0")
+        XCTAssertTrue(manga.chapters.first { $0.number == 12 }?.externalURL?.hasSuffix("title_no=95&episode_no=12") == true)
         XCTAssertTrue(manga.chapters.contains { $0.remoteID == "1" && $0.read })
         XCTAssertTrue(manga.chapters.allSatisfy { $0.externalURL?.hasPrefix("https://www.webtoons.com") == true })
         XCTAssertNotNil(Library.resumeChapter(manga))
@@ -222,5 +226,22 @@ final class LogicTests: XCTestCase {
         } catch { XCTAssertTrue(error.localizedDescription.contains("no chapters")) }
         XCTAssertTrue(old.inLibrary)
         XCTAssertEqual(old.readCount, 5)
+    }
+
+    func testListProgressReachesLibrary() {
+        let manga = series("mal", source: "webtoon", chapters: 1...20)
+        manga.title = "Tower of God"
+        Library.add(manga, to: [])
+        var other = MALManga(id: 1, title: "Tower of Gods")
+        other.my_list_status = .init(status: "reading", num_chapters_read: 19)
+        var item = MALManga(id: 2, title: "Sin-ui Tap")
+        item.alternative_titles = .init(synonyms: [], en: "Tower of God")
+        item.my_list_status = .init(status: "reading", num_chapters_read: 12)
+        let match = Tracker.match(manga, in: [other, item])
+        XCTAssertEqual(match?.id, 2)
+        Tracker.shared.link(manga, to: match!)
+        XCTAssertEqual(manga.readCount, 12)
+        XCTAssertEqual(Library.resumeChapter(manga)?.number, 13)
+        XCTAssertEqual(manga.tracking?.needsSync, false)
     }
 }

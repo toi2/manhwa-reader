@@ -67,26 +67,37 @@ private struct DownloadSettings: View {
     }
 }
 
-private struct TrackingSettings: View {
+/// Account, sync and import. Opened from More, Library and Settings.
+struct MALView: View {
+    var body: some View {
+        Form { TrackingSettings() }
+            .screenBackground()
+            .navigationTitle("MyAnimeList")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct TrackingSettings: View {
     @ObservedObject private var settings = AppSettings.shared
     @ObservedObject private var mal = MALClient.shared
-    @State private var working = false
-    @State private var errorText: String?
+    @ObservedObject private var sync = MALSync.shared
     var body: some View {
         MALLoginSection()
-        Section {
-            Toggle("Update after finishing a chapter", isOn: $settings.autoSync)
-            Button {
-                working = true
-                Task {
-                    await Tracker.shared.sendPending()
-                    do { try await Tracker.shared.pullAll() } catch { errorText = error.localizedDescription }
-                    working = false
+        if mal.isLoggedIn {
+            Section {
+                Button { Task { await sync.run() } } label: {
+                    HStack { Label("Sync now", systemImage: "arrow.triangle.2.circlepath"); if sync.isRunning { Spacer(); ProgressView() } }
                 }
-            } label: { HStack { Text("Sync now"); if working { Spacer(); ProgressView() } } }
-            .disabled(!mal.isLoggedIn || working)
+                .disabled(sync.isRunning)
+                if let message = sync.message { Text(message).font(.subheadline).foregroundStyle(.secondary) }
+                Toggle("Sync automatically", isOn: $settings.autoSync)
+            } header: { Text("Two-way sync") } footer: {
+                Text("Series in your library that are also on your MyAnimeList are linked by title. If one is not linked, open it and tap Tracking. Finished chapters are sent to MyAnimeList, and progress from MyAnimeList is marked as read here.")
+            }
+            Section {
+                NavigationLink { ImportView(kind: .mal) } label: { Label("Import my list into the library", systemImage: "square.and.arrow.down") }
+            } footer: { Text("Searches all your sources for each series.") }
         }
-        .errorAlert($errorText)
     }
 }
 
