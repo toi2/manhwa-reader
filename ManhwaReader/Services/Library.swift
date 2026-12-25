@@ -70,11 +70,18 @@ enum Library {
                 if chapter.isUpdate { added += 1 }
             }
         }
-        // Remove chapters the source deleted, but keep anything downloaded. An empty answer removes nothing.
+        // Remove chapters the source deleted, but keep downloads and website links: feeds like
+        // WEBTOON's only list the newest episodes. An empty answer removes nothing.
         if !fetched.isEmpty {
-            for gone in existing.values where !gone.downloaded {
-                manga.chapters.removeAll { $0.key == gone.key }
-                Store.context.delete(gone)
+            var next = fetched.count
+            for old in existing.values.sorted(by: { $0.sourceOrder < $1.sourceOrder }) {
+                if old.downloaded || old.externalURL != nil {
+                    old.sourceOrder = next
+                    next += 1
+                } else {
+                    manga.chapters.removeAll { $0.key == old.key }
+                    Store.context.delete(old)
+                }
             }
         }
         manga.lastCheckedAt = .now
@@ -148,7 +155,9 @@ enum Library {
 
     /// The chapter the Start/Resume button opens.
     static func resumeChapter(_ manga: Manga) -> Chapter? {
-        let order = readingOrder(manga)
+        var order = readingOrder(manga)
+        // Series that can only be read on the publisher's website.
+        if order.isEmpty { order = manga.chapters.sorted { $0.number < $1.number } }
         let unfinished = order.filter { $0.started }.max { ($0.history?.readAt ?? .distantPast) < ($1.history?.readAt ?? .distantPast) }
         if let unfinished { return unfinished }
         if let lastRead = order.lastIndex(where: \.read), let next = order[(lastRead + 1)...].first { return next }

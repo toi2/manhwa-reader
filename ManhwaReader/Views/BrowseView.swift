@@ -121,7 +121,9 @@ struct SourceView: View {
                 ContentUnavailableView { Label("Could not load", systemImage: "wifi.exclamationmark") } description: { Text(errorText) } actions: {
                     Button("Try again") { Task { await load(page) } }.buttonStyle(.bordered)
                 }
-            } else if items.isEmpty, !loading { ContentUnavailableView("Nothing found", systemImage: "magnifyingglass") }
+            } else if items.isEmpty, !loading {
+                if sourceID == "webtoon" { webtoonHelp } else { ContentUnavailableView("Nothing found", systemImage: "magnifyingglass") }
+            }
         }
         .screenBackground()
         .navigationTitle(name)
@@ -147,6 +149,16 @@ struct SourceView: View {
             }
             items = []
             await load(1)
+        }
+    }
+
+    private var webtoonHelp: some View {
+        ContentUnavailableView {
+            Label("Follow a WEBTOON series", systemImage: "link")
+        } description: {
+            Text("1. Open WEBTOON and find a series.\n2. Copy its link.\n3. Paste the link in the search box above and tap Search.\n\nNew episodes will appear in Updates and open on WEBTOON.")
+        } actions: {
+            Button("Open WEBTOON") { Router.shared.open("https://www.webtoons.com") }.buttonStyle(.borderedProminent)
         }
     }
 

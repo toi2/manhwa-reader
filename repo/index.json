@@ -10,6 +10,16 @@
       "url": "peppercarrot.js",
       "baseUrl": "https://www.peppercarrot.com",
       "nsfw": false
+    },
+    {
+      "id": "webtoon",
+      "name": "WEBTOON",
+      "lang": "all",
+      "version": "1.0.0",
+      "type": "js",
+      "url": "webtoon.js",
+      "baseUrl": "https://www.webtoons.com",
+      "nsfw": false
     }
   ]
 }

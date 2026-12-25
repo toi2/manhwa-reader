@@ -177,4 +177,27 @@ final class AppFlowTests: XCTestCase {
 
     func testLeftToRight() { readPaged("leftToRight") { $0.swipeLeft() } }
     func testRightToLeft() { readPaged("rightToLeft") { $0.swipeRight() } }
+
+    func testWebtoon() {
+        app.launchArguments = ["-inMemory"]
+        app.launch()
+        openTab("Browse")
+        wait(app.staticTexts["WEBTOON"])
+        app.staticTexts["WEBTOON"].firstMatch.tap()
+        wait(app.buttons["Open WEBTOON"])
+        snap("40-webtoon-help")
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("https://www.webtoons.com/en/fantasy/tower-of-god/list?title_no=95\n")
+        wait(app.buttons["mangaCard"].firstMatch)
+        sleep(2)
+        snap("41-webtoon-found")
+        app.buttons["mangaCard"].firstMatch.tap()
+        wait(app.buttons["chapterRow"].firstMatch)
+        sleep(2)
+        snap("42-webtoon-series")
+        app.buttons["chapterRow"].firstMatch.tap()
+        sleep(8)
+        snap("43-webtoon-episode")
+    }
 }

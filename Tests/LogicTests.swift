@@ -149,4 +149,28 @@ final class LogicTests: XCTestCase {
         let pages = try await pepper.pages(manga.chapters[0].remoteID)
         XCTAssertGreaterThan(pages.count, 2)
     }
+
+    func testWebtoonFeed() async throws {
+        SourceManager.shared.prepare()
+        let source = try SourceManager.shared.source("webtoon")
+        let none = try await source.search("solo leveling", page: 1)
+        XCTAssertTrue(none.items.isEmpty)
+        let link = "https://www.webtoons.com/en/fantasy/tower-of-god/season-3-ep-234/viewer?title_no=95&episode_no=652"
+        let found = try await source.search(link, page: 1).items
+        XCTAssertEqual(found.first?.title, "Tower of God")
+        XCTAssertNotNil(found.first?.cover)
+        let manga = Library.manga(for: try XCTUnwrap(found.first), sourceID: "webtoon")
+        // An episode that has already dropped out of the feed must be kept.
+        let old = Chapter(mangaKey: manga.key, remoteID: "1", name: "Ep. 0")
+        Store.context.insert(old)
+        old.manga = manga
+        old.number = 1
+        old.read = true
+        old.externalURL = "https://www.webtoons.com"
+        try await Library.refresh(manga)
+        XCTAssertGreaterThan(manga.totalCount, 10)
+        XCTAssertTrue(manga.chapters.contains { $0.remoteID == "1" && $0.read })
+        XCTAssertTrue(manga.chapters.allSatisfy { $0.externalURL?.hasPrefix("https://www.webtoons.com") == true })
+        XCTAssertNotNil(Library.resumeChapter(manga))
+    }
 }

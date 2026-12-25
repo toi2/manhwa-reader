@@ -83,15 +83,25 @@ final class SourceManager: ObservableObject {
         dex.trusted = true
         dex.baseURL = "https://mangadex.org"
 
-        if let url = Bundle.main.url(forResource: "peppercarrot", withExtension: "js"), let code = try? String(contentsOf: url, encoding: .utf8) {
-            let pepper = record("peppercarrot") ?? insert(SourceRecord(id: "peppercarrot", name: "Pepper&Carrot", lang: "en", version: "1.0.0", kind: .js))
-            if pepper.code.isEmpty { pepper.code = code; pepper.trusted = true; pepper.baseURL = "https://www.peppercarrot.com" }
-        }
+        bundled("webtoon", "WEBTOON", lang: "all", version: "1.0.0", site: "https://www.webtoons.com")
+        bundled("peppercarrot", "Pepper&Carrot", lang: "en", version: "1.0.0", site: "https://www.peppercarrot.com")
         if ((try? Store.context.fetchCount(FetchDescriptor<ExtensionRepo>())) ?? 0) == 0 && (!UserDefaults.standard.bool(forKey: "didAddRepo") || ProcessInfo.processInfo.arguments.contains("-inMemory")) {
             Store.context.insert(ExtensionRepo(url: Self.officialRepo, name: "Manhwa Reader sources"))
             UserDefaults.standard.set(true, forKey: "didAddRepo")
         }
         Store.save()
+    }
+
+    /// Adds a plugin that ships with the app, or updates it when the app has a newer version.
+    private func bundled(_ id: String, _ name: String, lang: String, version: String, site: String) {
+        guard let url = Bundle.main.url(forResource: id, withExtension: "js"), let code = try? String(contentsOf: url, encoding: .utf8) else { return }
+        let existing = record(id)
+        if let existing, existing.version.compare(version, options: .numeric) != .orderedAscending { return }
+        let plugin = existing ?? insert(SourceRecord(id: id, name: name, lang: lang, version: version, kind: .js))
+        plugin.version = version
+        plugin.code = code
+        plugin.baseURL = site
+        plugin.trusted = true
     }
 
     private func insert(_ record: SourceRecord) -> SourceRecord {

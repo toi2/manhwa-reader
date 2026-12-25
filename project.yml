@@ -32,7 +32,9 @@ targets:
     platform: iOS
     sources:
       - ManhwaReader                # every file in this folder joins the app
-      - path: repo/peppercarrot.js  # the bundled example plugin
+      - path: repo/peppercarrot.js  # the bundled plugins
+        buildPhase: resources
+      - path: repo/webtoon.js
         buildPhase: resources
     dependencies:
       - package: SwiftSoup

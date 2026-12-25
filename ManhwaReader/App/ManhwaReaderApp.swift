@@ -54,7 +54,13 @@ final class Router: ObservableObject {
     @Published var website: Website?
 
     func read(_ chapter: Chapter) {
-        if let link = chapter.externalURL { open(link) } else if let manga = chapter.manga { reading = Reading(manga: manga, chapter: chapter) }
+        if let link = chapter.externalURL {
+            open(link)
+            // The app cannot see how far you read on a website, so opening counts as reading.
+            guard !AppSettings.shared.incognito else { return }
+            Library.recordHistory(chapter)
+            if !chapter.read { Library.setRead([chapter], true) }
+        } else if let manga = chapter.manga { reading = Reading(manga: manga, chapter: chapter) }
     }
 
     func open(_ address: String?) {

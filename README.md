@@ -4,7 +4,7 @@ An ad-free manhwa and manga reader for iPhone (iOS 17+), inspired by [Mihon](htt
 
 - Library with categories, updates, history, downloads and backups
 - Webtoon, vertical and paged reading modes
-- MangaDex and Pepper&Carrot built in, plus [JavaScript and JSON source plugins](repo/README.md)
+- MangaDex, Pepper&Carrot and WEBTOON (new episodes from its official feeds, opened on its website) built in, plus [JavaScript and JSON source plugins](repo/README.md)
 - MyAnimeList import and two-way sync
 
 **Install:** see [INSTALL.md](INSTALL.md).
