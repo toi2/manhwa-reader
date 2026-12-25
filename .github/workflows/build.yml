@@ -1,0 +1,64 @@
+name: Build
+
+on:
+  push:
+    branches: [main, dev]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERSION: 0.1.${{ github.run_number }}
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make the Xcode project
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build for iPhone (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project ManhwaReader.xcodeproj -scheme ManhwaReader \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build.log | grep -E "error:|warning: .*swift|BUILD|\*\*" || { grep -E "error:" build.log | sort -u; exit 1; }
+
+      - name: Package the .ipa
+        run: |
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/ManhwaReader.app dist/Payload/
+          (cd dist && zip -qry ManhwaReader.ipa Payload && rm -rf Payload)
+          python3 scripts/make_source.py --ipa dist/ManhwaReader.ipa --version "$VERSION" \
+            --repo "$GITHUB_REPOSITORY" --out dist/source.json
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ManhwaReader
+          path: dist/
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" dist/ManhwaReader.ipa dist/source.json \
+            --target "$GITHUB_SHA" --title "Manhwa Reader $VERSION" --generate-notes --latest
