@@ -52,7 +52,7 @@ final class JSSource: MangaSource {
         lastError = nil
         context.exceptionHandler = { [weak self] _, value in self?.lastError = value?.toString() ?? "Unknown error" }
 
-        let request: @convention(block) (String, String, [String: String], String?) -> [String: Any] = JSSource.fetch
+        let request: @convention(block) (String, String, [String: String], String) -> [String: Any] = JSSource.fetch
         let select: @convention(block) (String, String) -> [[String: Any]] = JSSource.select
         context.setObject(request, forKeyedSubscript: "__http" as NSString)
         context.setObject(select, forKeyedSubscript: "__select" as NSString)
@@ -67,7 +67,7 @@ final class JSSource: MangaSource {
     var console = { log: function () {} };
     var http = {
       request: function (method, url, headers, body) {
-        var r = __http(method, String(url), headers || {}, body == null ? null : String(body));
+        var r = __http(method, String(url), headers || {}, body == null ? '' : String(body));
         if (r.error) throw new Error(r.error);
         return r.body;
       },
@@ -86,11 +86,12 @@ final class JSSource: MangaSource {
     """
 
     /// Plugins use simple blocking requests, so this waits on the plugin's own queue.
-    private static func fetch(method: String, url: String, headers: [String: String], body: String?) -> [String: Any] {
+    private static func fetch(method: String, url: String, headers: [String: String], body: String) -> [String: Any] {
         guard let target = try? HTTP.url(url) else { return ["error": "Invalid address: \(url)"] }
         var request = URLRequest(url: target)
         request.httpMethod = method
-        request.httpBody = body.map { Data($0.utf8) }
+        // iOS refuses to load a page when a GET request carries a body.
+        if method != "GET" { request.httpBody = Data(body.utf8) }
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         var answer: [String: Any] = ["error": "No answer"]
         let done = DispatchSemaphore(value: 0)

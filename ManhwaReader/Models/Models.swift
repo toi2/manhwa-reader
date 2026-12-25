@@ -212,6 +212,8 @@ enum Store {
         let schema = Schema([Manga.self, Chapter.self, MangaCategory.self, HistoryItem.self,
                              SourceRecord.self, ExtensionRepo.self, TrackingRecord.self, DownloadItem.self])
         let testing = ProcessInfo.processInfo.arguments.contains("-inMemory")
+        // On first launch this folder does not exist yet.
+        try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
         do {
             return try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: testing))
         } catch {

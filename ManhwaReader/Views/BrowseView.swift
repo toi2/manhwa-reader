@@ -131,6 +131,14 @@ struct SourceView: View {
         .onSubmit(of: .search) { submitted = query; reloadID += 1 }
         .onChange(of: query) { _, new in if new.isEmpty, !submitted.isEmpty { submitted = ""; reloadID += 1 } }
         .onChange(of: latest) { reloadID += 1 }
+        .onChange(of: settings.comicType) { reloadID += 1 }
+        .toolbar {
+            if sourceID == MangaDexSource.id {
+                Menu("Comic type", systemImage: "line.3.horizontal.decrease.circle") {
+                    Picker("Comic type", selection: $settings.comicType) { ForEach(ComicType.allCases, id: \.self) { Text($0.label) } }
+                }
+            }
+        }
         .task(id: reloadID) {
             // Coming back from a series should not start the list again.
             if reloadID == 0 {

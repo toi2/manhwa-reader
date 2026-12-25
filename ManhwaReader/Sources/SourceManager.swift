@@ -87,7 +87,7 @@ final class SourceManager: ObservableObject {
             let pepper = record("peppercarrot") ?? insert(SourceRecord(id: "peppercarrot", name: "Pepper&Carrot", lang: "en", version: "1.0.0", kind: .js))
             if pepper.code.isEmpty { pepper.code = code; pepper.trusted = true; pepper.baseURL = "https://www.peppercarrot.com" }
         }
-        if ((try? Store.context.fetchCount(FetchDescriptor<ExtensionRepo>())) ?? 0) == 0 && !UserDefaults.standard.bool(forKey: "didAddRepo") {
+        if ((try? Store.context.fetchCount(FetchDescriptor<ExtensionRepo>())) ?? 0) == 0 && (!UserDefaults.standard.bool(forKey: "didAddRepo") || ProcessInfo.processInfo.arguments.contains("-inMemory")) {
             Store.context.insert(ExtensionRepo(url: Self.officialRepo, name: "Manhwa Reader sources"))
             UserDefaults.standard.set(true, forKey: "didAddRepo")
         }

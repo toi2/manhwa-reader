@@ -1,5 +1,10 @@
 import SwiftUI
 
+/// Which country's comics MangaDex lists show.
+enum ComicType: String, CaseIterable { case all, manhwa, manga, manhua
+    var label: String { ["all": "All comics", "manhwa": "Manhwa (Korean)", "manga": "Manga (Japanese)", "manhua": "Manhua (Chinese)"][rawValue]! }
+    var languages: [String] { ["manhwa": ["ko"], "manga": ["ja"], "manhua": ["zh", "zh-hk"]][rawValue] ?? [] }
+}
 enum LibraryLayout: String, CaseIterable { case compact, comfortable, coverOnly, list
     var label: String { ["compact": "Compact grid", "comfortable": "Comfortable grid", "coverOnly": "Cover only", "list": "List"][rawValue]! }
 }
@@ -89,6 +94,7 @@ final class AppSettings: ObservableObject {
     @AppStorage("wifiOnly") var wifiOnly = false
     @AppStorage("deleteAfterRead") var deleteAfterRead = false
     @AppStorage("chapterLanguage") var chapterLanguage = "en"
+    @AppStorage("comicType") var comicType: ComicType = .manhwa
     @AppStorage("showNSFW") var showNSFW = false
     @AppStorage("dataSaver") var dataSaver = false
 

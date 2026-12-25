@@ -29,8 +29,9 @@ struct MangaDexSource: MangaSource {
         return SResults(items: result.data.map { $0.simple(language) }, hasNext: offset + pageSize < min(result.total ?? 0, 10_000))
     }
 
+    /// For Popular and Latest. Searching always covers every type.
     private var readable: [URLQueryItem] {
-        [URLQueryItem(name: "hasAvailableChapters", value: "true"), URLQueryItem(name: "availableTranslatedLanguage[]", value: language)]
+        AppSettings.shared.comicType.languages.map { URLQueryItem(name: "originalLanguage[]", value: $0) } + [URLQueryItem(name: "hasAvailableChapters", value: "true"), URLQueryItem(name: "availableTranslatedLanguage[]", value: language)]
     }
 
     func popular(page: Int) async throws -> SResults {
