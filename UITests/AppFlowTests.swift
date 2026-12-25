@@ -101,7 +101,7 @@ final class AppFlowTests: XCTestCase {
         wait(app.buttons["mangaCard"].firstMatch)
         sleep(6)
         snap("20-mangadex")
-        app.buttons["mangaCard"].element(boundBy: 1).tap()
+        app.buttons.matching(identifier: "mangaCard").element(boundBy: 1).tap()
         sleep(6)
         snap("21-mangadex-details")
         app.tabBars.buttons["Browse"].tap()
