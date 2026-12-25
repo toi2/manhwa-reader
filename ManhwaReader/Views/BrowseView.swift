@@ -6,8 +6,8 @@ func languageName(_ code: String) -> String {
 }
 
 struct BrowseView: View {
-    private enum Tab: String, CaseIterable { case sources = "Sources", extensions = "Extensions", migrate = "Migrate" }
-    @State private var tab = Tab.sources
+    enum Tab: String, CaseIterable { case web = "Web", sources = "Sources", extensions = "Extensions", migrate = "Migrate" }
+    @AppStorage("browseTab") private var tab = Tab.web
 
     var body: some View {
         NavigationStack {
@@ -15,6 +15,7 @@ struct BrowseView: View {
                 Picker("Section", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) } }
                     .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8)
                 switch tab {
+                case .web: SmartBrowserView()
                 case .sources: SourcesTab()
                 case .extensions: ExtensionsTab()
                 case .migrate: MigrateTab()

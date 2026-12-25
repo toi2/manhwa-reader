@@ -113,7 +113,9 @@ final class SourceManager: ObservableObject {
         try? Store.context.fetch(FetchDescriptor<SourceRecord>(predicate: #Predicate { $0.id == id })).first
     }
 
-    func name(_ id: String) -> String { record(id)?.name ?? id }
+    func name(_ id: String) -> String {
+        id.hasPrefix(WebSource.prefix) ? String(id.dropFirst(WebSource.prefix.count)) : (record(id)?.name ?? id)
+    }
 
     /// Sources that are switched on, trusted, and allowed by the 18+ setting. Pinned ones come first.
     func active() -> [SourceRecord] {
@@ -123,6 +125,7 @@ final class SourceManager: ObservableObject {
     }
 
     func source(_ id: String) throws -> any MangaSource {
+        if id.hasPrefix(WebSource.prefix) { return WebSource() }
         if let source = running[id] { return source }
         guard let record = record(id) else { throw AppError("The source \"\(id)\" is not installed.") }
         guard record.trusted else { throw AppError("\(record.name) is not trusted yet. You can trust it in Browse > Extensions.") }

@@ -40,6 +40,13 @@ enum Library {
         return merge(fetched, into: manga)
     }
 
+    /// Saves a series found by the browser, without loading the page again.
+    static func save(_ found: WebSeries) -> Manga {
+        let manga = manga(for: found.manga, sourceID: found.sourceID)
+        _ = merge(found.sourceChapters, into: manga)
+        return manga
+    }
+
     private static func merge(_ fetched: [SChapter], into manga: Manga) -> Int {
         let firstLoad = manga.lastCheckedAt == nil
         let progress = Double(manga.tracking?.progress ?? 0)

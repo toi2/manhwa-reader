@@ -1,4 +1,5 @@
 import SwiftData
+import WebKit
 import XCTest
 @testable import ManhwaReader
 
@@ -243,5 +244,37 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(manga.readCount, 12)
         XCTAssertEqual(Library.resumeChapter(manga)?.number, 13)
         XCTAssertEqual(manga.tracking?.needsSync, false)
+    }
+
+    func testSeriesPageDetection() async throws {
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 800), configuration: await AdBlocker.configuration())
+        let rows = (1...12).map { "<li><a href='/manga/my-hero/chapter-\($0)/'>Chapter \($0)<span> 2 days ago</span></a></li>" }.joined()
+        let others = (1...20).map { "<a href='/manga/other-\($0)/chapter-5/'>Other \($0) Chapter 5</a>" }.joined()
+        webView.loadHTMLString("""
+        <html><head><title>x</title><meta property="og:title" content="My Hero"><meta property="og:image" content="/c.jpg">
+        <meta property="og:description" content="About a hero"></head><body><h1>Hero</h1><a href="/about">About</a>
+        <ul>\(rows)</ul><aside>\(others)</aside><a href="https://elsewhere.com/chapter-3">Chapter 3</a></body></html>
+        """, baseURL: URL(string: "https://example.com/manga/my-hero/"))
+        var found: WebSeries?
+        for _ in 0..<20 where found?.chapters.isEmpty != false {
+            try await Task.sleep(for: .milliseconds(300))
+            found = try? await SmartWebExtractor.series(in: webView)
+        }
+        let series = try XCTUnwrap(found)
+        XCTAssertEqual(series.title, "My Hero")
+        XCTAssertEqual(series.cover, "https://example.com/c.jpg")
+        XCTAssertEqual(series.synopsis, "About a hero")
+        XCTAssertEqual(series.chapters.map(\.number), (1...12).reversed().map(Double.init))
+        let manga = Library.save(series)
+        XCTAssertEqual(manga.sourceID, "web:example.com")
+        XCTAssertEqual(manga.totalCount, 12)
+        XCTAssertEqual(Library.resumeChapter(manga)?.number, 1)
+    }
+
+    func testAdBlocker() async throws {
+        let list = try await AdBlocker.ruleList()
+        XCTAssertNotNil(list)
+        XCTAssertTrue(AdBlocker.isAd(URL(string: "https://ad.doubleclick.net/x")))
+        XCTAssertFalse(AdBlocker.isAd(URL(string: "https://notdoubleclick.net/x")))
     }
 }

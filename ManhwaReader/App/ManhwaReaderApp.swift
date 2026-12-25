@@ -52,6 +52,8 @@ final class Router: ObservableObject {
     }
     @Published var reading: Reading?
     @Published var website: Website?
+    /// A chapter of a series that was added from the browser.
+    @Published var webChapter: Chapter?
     /// The app cannot see how far you read on a website, so it asks when the page closes.
     @Published var askFinished: Chapter?
     private var onWebsite: Chapter?
@@ -62,7 +64,9 @@ final class Router: ObservableObject {
     }
 
     func read(_ chapter: Chapter) {
-        if let link = chapter.externalURL {
+        if chapter.externalURL != nil, chapter.manga?.sourceID.hasPrefix(WebSource.prefix) == true {
+            webChapter = chapter
+        } else if let link = chapter.externalURL {
             open(link)
             onWebsite = chapter
             Library.recordHistory(chapter)

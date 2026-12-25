@@ -254,6 +254,7 @@ struct MangaDetailView: View {
                         Button("Next 10 unread") { download(10) }
                         Button("All unread") { download(nil) }
                     }
+                    Button("Refresh Chapters", systemImage: "arrow.clockwise") { Task { await load() } }.disabled(loading)
                     Button("Select chapters", systemImage: "checkmark.circle") { selection = [] }
                     if manga.inLibrary {
                         Button("Remove from library", systemImage: "heart.slash", role: .destructive) { Library.remove(manga) }

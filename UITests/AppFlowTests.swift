@@ -36,6 +36,8 @@ final class AppFlowTests: XCTestCase {
         snap("01-library-empty")
 
         openTab("Browse")
+        wait(app.buttons["Sources"])
+        app.buttons["Sources"].firstMatch.tap()
         wait(app.staticTexts["Pepper&Carrot"])
         snap("02-browse")
         app.staticTexts["Pepper&Carrot"].firstMatch.tap()
@@ -130,6 +132,8 @@ final class AppFlowTests: XCTestCase {
         app.launchArguments = ["-inMemory", "-theme", "dark", "-amoled", "YES"]
         app.launch()
         openTab("Browse")
+        wait(app.buttons["Sources"])
+        app.buttons["Sources"].firstMatch.tap()
         wait(app.staticTexts["MangaDex"])
         app.staticTexts["MangaDex"].firstMatch.tap()
         wait(app.buttons["mangaCard"].firstMatch)
@@ -168,6 +172,8 @@ final class AppFlowTests: XCTestCase {
         app.launchArguments = ["-inMemory", "-readerMode", mode]
         app.launch()
         openTab("Browse")
+        wait(app.buttons["Sources"])
+        app.buttons["Sources"].firstMatch.tap()
         wait(app.staticTexts["Pepper&Carrot"])
         app.staticTexts["Pepper&Carrot"].firstMatch.tap()
         wait(app.buttons["mangaCard"].firstMatch)
@@ -199,6 +205,8 @@ final class AppFlowTests: XCTestCase {
         app.launchArguments = ["-inMemory"]
         app.launch()
         openTab("Browse")
+        wait(app.buttons["Sources"])
+        app.buttons["Sources"].firstMatch.tap()
         wait(app.staticTexts["WEBTOON"])
         app.staticTexts["WEBTOON"].firstMatch.tap()
         wait(app.buttons["Open WEBTOON"])
@@ -219,5 +227,43 @@ final class AppFlowTests: XCTestCase {
         for name in ["Close", "Done"] where app.buttons[name].firstMatch.exists { app.buttons[name].firstMatch.tap(); break }
         sleep(2)
         snap("44-webtoon-closed")
+    }
+
+    func testSmartBrowser() {
+        app.launchArguments = ["-inMemory"]
+        app.launch()
+        openTab("Browse")
+        wait(app.buttons["Web"])
+        app.buttons["Web"].firstMatch.tap()
+        let bar = app.textFields["addressBar"]
+        wait(bar)
+        snap("50-web-start")
+        bar.tap()
+        bar.typeText("www.peppercarrot.com/en/webcomics/peppercarrot.html\n")
+        wait(app.buttons["addFromWeb"], 45)
+        sleep(2)
+        snap("51-web-series")
+        app.buttons["addFromWeb"].tap()
+        wait(app.navigationBars["Categories"])
+        snap("52-web-added")
+        app.buttons["Reading"].firstMatch.tap()
+        app.navigationBars["Categories"].buttons["Save"].tap()
+        sleep(1)
+        openTab("Library")
+        app.buttons["All"].firstMatch.tap()
+        sleep(2)
+        snap("53-web-library")
+        app.scrollViews.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'pepper'")).firstMatch.tap()
+        wait(app.buttons["resumeButton"])
+        sleep(1)
+        snap("54-web-details")
+        app.buttons["resumeButton"].tap()
+        wait(app.buttons["closeWebChapter"])
+        sleep(10)
+        snap("55-web-chapter")
+        app.buttons["Next"].tap()
+        sleep(6)
+        snap("56-web-next")
+        app.buttons["closeWebChapter"].tap()
     }
 }
