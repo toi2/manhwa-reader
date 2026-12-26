@@ -265,7 +265,9 @@ struct MangaDetailView: View {
     }
 
     private func download(_ count: Int?) {
-        let list = Library.readingOrder(manga).filter { !$0.read && !$0.downloaded }
+        var list = Library.readingOrder(manga).filter { !$0.read && !$0.downloaded }
+        // The reading order leaves out website chapters. Pass them on, so the app can explain why nothing downloads.
+        if list.isEmpty { list = manga.chapters.filter { $0.externalURL != nil } }
         DownloadManager.shared.add(Array(list.prefix(count ?? list.count)))
     }
 
