@@ -231,15 +231,22 @@ final class AppFlowTests: XCTestCase {
         wait(app.buttons["closeWebChapter"])
         let page = app.webViews.firstMatch
         wait(page)
-        page.swipeUp()
-        page.swipeUp()
-        sleep(2)
+        for _ in 0..<6 { page.swipeUp() }
+        sleep(3)
         snap("43b-webtoon-full-screen")
         XCTAssertFalse(app.buttons["closeWebChapter"].exists, "The bars should hide while reading")
-        for _ in 0..<4 where !app.buttons["closeWebChapter"].exists { page.swipeDown() }
+        // A slow drag back shows the bars without flying to the top.
+        for _ in 0..<3 where !app.buttons["closeWebChapter"].exists {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 260)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            sleep(1)
+        }
         wait(app.buttons["closeWebChapter"])
         sleep(3)
+        let before = app.staticTexts["webChapterName"].label
         snap("43c-webtoon-before-closing")
+        XCTAssertTrue(before.contains("Page "), "The page should be shown: \(before)")
+        XCTAssertFalse(before.contains("Page 1 of"), "The test should be deep in the episode: \(before)")
         app.buttons["closeWebChapter"].tap()
         // The place is saved, shown in the list, and used again.
         let row = app.buttons["chapterRow"].firstMatch
@@ -249,9 +256,13 @@ final class AppFlowTests: XCTestCase {
         XCTAssertTrue(row.label.contains("Page "), "The page should be shown: \(row.label)")
         row.tap()
         wait(app.buttons["closeWebChapter"])
-        sleep(14)
+        sleep(15)
         snap("45-webtoon-resumed")
-        XCTAssertTrue(app.staticTexts["webChapterName"].label.contains("Page "))
+        // A tiny drag makes the app measure again where it really is.
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.1, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 25)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        sleep(3)
+        XCTAssertEqual(app.staticTexts["webChapterName"].label, before)
     }
 
     func testSmartBrowser() {
