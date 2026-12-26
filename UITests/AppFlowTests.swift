@@ -239,9 +239,17 @@ final class AppFlowTests: XCTestCase {
         for _ in 0..<4 where !app.buttons["closeWebChapter"].exists { page.swipeDown() }
         wait(app.buttons["closeWebChapter"])
         app.buttons["closeWebChapter"].tap()
-        wait(app.alerts["Did you finish it?"])
+        // The place is saved, shown in the list, and used again.
+        let row = app.buttons["chapterRow"].firstMatch
+        wait(row)
+        sleep(1)
         snap("44-webtoon-closed")
-        app.alerts.buttons["Mark as read"].tap()
+        XCTAssertTrue(row.label.contains("Page "), "The page should be shown: \(row.label)")
+        row.tap()
+        wait(app.buttons["closeWebChapter"])
+        sleep(14)
+        snap("45-webtoon-resumed")
+        XCTAssertTrue(app.staticTexts["webChapterName"].label.contains("Page "))
     }
 
     func testSmartBrowser() {
@@ -368,5 +376,48 @@ final class AppFlowTests: XCTestCase {
         sleep(12)
         snap("65-migrate-done")
         XCTAssertEqual(app.state, .runningForeground, "The app stopped")
+    }
+
+    /// Finds the series by hand on a website that was added, and moves to it.
+    func testMigrateToWebsite() {
+        addTowerOfGod()
+        app.tabBars.buttons["Browse"].tap()
+        sleep(1)
+        app.tabBars.buttons["Browse"].tap()
+        wait(app.buttons["Add website"])
+        app.buttons["Add website"].tap()
+        let field = app.alerts.textFields.firstMatch
+        wait(field)
+        field.typeText("www.peppercarrot.com")
+        app.alerts.buttons["Add"].tap()
+        sleep(1)
+        snap("70-websites")
+        app.buttons["Migrate"].firstMatch.tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Tower of God'")).firstMatch
+        wait(row)
+        row.tap()
+        let site = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Search on peppercarrot.com'")).firstMatch
+        for _ in 0..<4 where !site.isHittable { sleep(2); app.swipeUp() }
+        snap("71-migrate-websites")
+        site.tap()
+        let search = app.textFields["websiteSearch"]
+        wait(search)
+        sleep(8)
+        snap("72-website-search")
+        search.tap()
+        search.press(forDuration: 1.2)
+        if app.menuItems["Select All"].waitForExistence(timeout: 3) { app.menuItems["Select All"].tap() }
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "www.peppercarrot.com/en/webcomics/peppercarrot.html\n")
+        let move = app.buttons["moveHere"]
+        wait(move)
+        for _ in 0..<30 where !move.isEnabled { sleep(2) }
+        snap("73-website-found")
+        move.tap()
+        wait(app.alerts["Move this series?"])
+        snap("74-website-confirm")
+        app.alerts.buttons["Move"].tap()
+        openTab("Library")
+        wait(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Pepper'")).firstMatch)
+        snap("75-website-moved")
     }
 }

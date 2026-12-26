@@ -41,6 +41,8 @@ final class ReaderController: UIViewController, UICollectionViewDataSource, UICo
     private var watchers = Set<AnyCancellable>()
     private var lastSize = CGSize.zero
     private var positioning = false
+    /// The place to continue from. Kept until you scroll, because pages change height while their pictures load.
+    private var resume: (item: Int, fraction: CGFloat)?
 
     init(model: ReaderModel, config: ReaderConfig, onMenu: @escaping () -> Void) {
         self.model = model
@@ -100,6 +102,7 @@ final class ReaderController: UIViewController, UICollectionViewDataSource, UICo
         collection.reloadData()
         collection.layoutIfNeeded()
         show(keep, animated: false)
+        applyResume()
     }
 
     func update(config new: ReaderConfig) {
@@ -152,7 +155,9 @@ final class ReaderController: UIViewController, UICollectionViewDataSource, UICo
             collection.reloadData()
             collection.layoutIfNeeded()
             if !items.isEmpty {
+                resume = !config.mode.isPaged && model.startFraction > 0 ? (model.startItem, model.startFraction) : nil
                 show(model.startItem, animated: false)
+                applyResume()
                 preload(around: model.startItem)
             }
         }
@@ -227,6 +232,7 @@ final class ReaderController: UIViewController, UICollectionViewDataSource, UICo
             layout.invalidateLayout()
             collection.layoutIfNeeded()
             if old.maxY <= top + 1 { collection.contentOffset.y = top + change }
+            applyResume()
         }
     }
 
@@ -266,7 +272,28 @@ final class ReaderController: UIViewController, UICollectionViewDataSource, UICo
         }
     }
 
+    /// Puts the saved spot back in the middle of the screen.
+    private func applyResume() {
+        guard let resume, items.indices.contains(resume.item), lastSize.height > 0,
+              let frame = layout.layoutAttributesForItem(at: IndexPath(item: resume.item, section: 0))?.frame else { return }
+        let limit = max(collection.contentSize.height - collection.bounds.height, 0)
+        positioning = true
+        collection.contentOffset.y = min(max(frame.minY + frame.height * resume.fraction - collection.bounds.height / 2, 0), limit)
+        positioning = false
+        model.pageFraction = resume.fraction
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { resume = nil }
+
+    /// Remembers the exact spot within a long page.
+    private func rememberSpot() {
+        guard !config.mode.isPaged, collection.contentOffset.y >= 20,
+              let frame = layout.layoutAttributesForItem(at: IndexPath(item: current, section: 0))?.frame, frame.height > 0 else { model.pageFraction = 0; return }
+        model.pageFraction = min(max((collection.bounds.midY - frame.minY) / frame.height, 0), 1)
+    }
+
     private func perform(_ command: ReaderCommand) {
+        resume = nil
         switch command {
         case .jump(let index):
             show(index, animated: false)
@@ -290,6 +317,7 @@ final class ReaderController: UIViewController, UICollectionViewDataSource, UICo
             model.reached(index, paged: config.mode.isPaged)
             preload(around: index)
         }
+        rememberSpot()
         // On long strips, a chapter counts as read once the card after it appears.
         if !config.mode.isPaged, let low = collection.indexPathForItem(at: CGPoint(x: bounds.midX, y: bounds.maxY - 40))?.item,
            case .transition(let key, _) = items[low] { model.finish(key) }

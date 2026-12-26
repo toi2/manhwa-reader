@@ -60,7 +60,9 @@ final class Router: ObservableObject {
     var onWebsite: Chapter?
 
     func websiteClosed() {
-        if let chapter = onWebsite, !chapter.read, !AppSettings.shared.incognito { askFinished = chapter }
+        // Stopping halfway needs no question: the place is already saved.
+        if let chapter = onWebsite, !chapter.read, !AppSettings.shared.incognito,
+           chapter.pageCount == 0 || Double(chapter.lastPage + 1) >= Double(chapter.pageCount) * 0.85 { askFinished = chapter }
         onWebsite = nil
     }
 

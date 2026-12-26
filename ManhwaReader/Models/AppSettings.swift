@@ -97,6 +97,8 @@ final class AppSettings: ObservableObject {
     @AppStorage("comicType") var comicType: ComicType = .manhwa
     @AppStorage("showNSFW") var showNSFW = false
     @AppStorage("dataSaver") var dataSaver = false
+    /// Saved websites, one per line.
+    @AppStorage("websites") var websites = "webtoons.com"
 
     // Modes, security, tracking
     @AppStorage("downloadedOnly") var downloadedOnly = false

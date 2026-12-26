@@ -45,6 +45,7 @@ struct BrowseView: View {
 struct SourcesTab: View {
     @Query(sort: \SourceRecord.name) private var records: [SourceRecord]
     @ObservedObject private var settings = AppSettings.shared
+    @AppStorage("browseTab") private var tab = BrowseView.Tab.web
 
     var body: some View {
         let usable = records.filter { $0.enabled && $0.trusted && (!$0.nsfw || settings.showNSFW) }
@@ -53,6 +54,27 @@ struct SourcesTab: View {
             ForEach(Set(usable.filter { !$0.pinned }.map(\.lang)).sorted(), id: \.self) { lang in
                 section(languageName(lang), usable.filter { !$0.pinned && $0.lang == lang })
             }
+            Section("Websites") {
+                ForEach(Websites.all(), id: \.self) { host in
+                    Button {
+                        BrowserModel.shared.go(host)
+                        tab = .web
+                    } label: {
+                        HStack(spacing: 12) {
+                            SourceIcon(name: host)
+                            Text(host).font(.body.weight(.medium)).foregroundStyle(Color.primary)
+                            Spacer()
+                            Image(systemName: "globe").foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("website")
+                    .swipeActions {
+                        if Websites.saved.contains(host) { Button("Remove", systemImage: "trash", role: .destructive) { Websites.remove(host) } }
+                    }
+                }
+                AddWebsiteButton()
+            }
+            .listRowBackground(Color.clear)
         }
         .listStyle(.plain)
         .overlay { if usable.isEmpty { ContentUnavailableView("No sources", systemImage: "puzzlepiece.extension", description: Text("Add one in Extensions.")) } }
@@ -77,6 +99,22 @@ struct SourcesTab: View {
                 }
             }
         }
+    }
+}
+
+struct AddWebsiteButton: View {
+    @State private var adding = false
+    @State private var address = ""
+    @State private var errorText: String?
+
+    var body: some View {
+        Button("Add website", systemImage: "plus") { adding = true }
+            .alert("Add website", isPresented: $adding) {
+                TextField("example.com", text: $address).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                Button("Cancel", role: .cancel) {}
+                Button("Add") { do { try Websites.add(address); address = "" } catch { errorText = error.localizedDescription } }
+            }
+            .errorAlert($errorText)
     }
 }
 
@@ -194,6 +232,9 @@ struct GlobalSearchView: View {
     var initial = ""
     /// Source ID and the chosen result.
     var onPick: ((String, SManga) -> Void)?
+    /// Website and the title to look for. Websites are only listed when this is set.
+    var onWebsite: ((String, String) -> Void)?
+    @ObservedObject private var settings = AppSettings.shared
     private struct Result: Identifiable { var id: String; var name: String; var items: [SManga]?; var error: String? }
     @State private var query = ""
     @State private var submitted = ""
@@ -221,9 +262,19 @@ struct GlobalSearchView: View {
                 }
                 .listRowBackground(Color.clear)
             }
+            if let onWebsite {
+                Section {
+                    ForEach(Websites.all(), id: \.self) { host in
+                        Button { onWebsite(host, query) } label: { Label("Search on \(host)", systemImage: "globe") }
+                            .accessibilityIdentifier("searchWebsite")
+                    }
+                    AddWebsiteButton()
+                } header: { Text("Websites") } footer: { Text("Not found? Type another name for the series above and tap Search, or look for it on a website.") }
+                .listRowBackground(Color.clear)
+            }
         }
         .listStyle(.plain)
-        .overlay { if results.isEmpty { ContentUnavailableView("Search every source", systemImage: "magnifyingglass", description: Text("Type a title and tap Search.")) } }
+        .overlay { if results.isEmpty, onWebsite == nil { ContentUnavailableView("Search every source", systemImage: "magnifyingglass", description: Text("Type a title and tap Search.")) } }
         .screenBackground()
         .navigationTitle("Search all sources")
         .navigationBarTitleDisplayMode(.inline)
@@ -413,13 +464,16 @@ struct MigrateTab: View {
 struct MigrateView: View {
     let manga: Manga
     private struct Pick { var source: String; var item: SManga }
+    private struct Site: Identifiable { var id: String; var title: String }
     @State private var picked: Pick?
+    @State private var site: Site?
     @State private var working = false
     @State private var errorText: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        GlobalSearchView(initial: manga.title) { picked = Pick(source: $0, item: $1) }
+        GlobalSearchView(initial: manga.title, onPick: { picked = Pick(source: $0, item: $1) }, onWebsite: { site = Site(id: $0, title: $1) })
+            .fullScreenCover(item: $site) { WebsitePicker(manga: manga, host: $0.id, title: $0.title) { dismiss() }.modifier(Themed()) }
             .navigationTitle("Move to…")
             .overlay { if working { ProgressView("Moving…").padding(24).background(.regularMaterial, in: .rect(cornerRadius: 12)) } }
             .disabled(working)

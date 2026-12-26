@@ -335,4 +335,104 @@ final class LogicTests: XCTestCase {
         await importer.pick([file])
         XCTAssertTrue(importer.errorText?.contains("could not be opened") == true)
     }
+
+    func testWebsites() throws {
+        let before = Websites.saved
+        defer { Websites.saved = before }
+        try Websites.add("https://www.Example.com/comic/1")
+        try Websites.add("example.com")
+        XCTAssertEqual(Websites.saved.filter { $0 == "example.com" }.count, 1)
+        XCTAssertThrowsError(try Websites.add("not a site"))
+        Websites.remove("example.com")
+        XCTAssertFalse(Websites.saved.contains("example.com"))
+        XCTAssertEqual(Websites.search("My Hero", on: "example.com"), "site:example.com My Hero")
+    }
+
+    /// Reads a long web page, leaves, and comes back to the same spot.
+    func testWebPosition() async throws {
+        func page() async throws -> WKWebView {
+            let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+            let pixel = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+            let pictures = (0..<20).map { _ in "<img src='\(pixel)' style='display:block;width:100%;height:1000px'>" }.joined()
+            webView.loadHTMLString("<html><head><meta name='viewport' content='width=device-width'></head><body style='margin:0'><img src='\(pixel)' width=30 height=30>\(pictures)</body></html>", baseURL: nil)
+            for _ in 0..<30 {
+                try await Task.sleep(for: .milliseconds(200))
+                if await WebPosition.measure(webView)?.count == 20 { break }
+            }
+            return webView
+        }
+        let first = try await page()
+        let start = await WebPosition.measure(first)
+        XCTAssertEqual(start?.page, 0)
+        XCTAssertEqual(start?.fraction, 0)
+        _ = try await first.callAsyncJavaScript("scrollTo(0, 7250)", contentWorld: .defaultClient)
+        let left = await WebPosition.measure(first)
+        let spot = try XCTUnwrap(left)
+        XCTAssertEqual(spot.page, 7)
+
+        let second = try await page()
+        let done = await WebPosition.restore(second, page: spot.page, fraction: spot.fraction, counted: true)
+        XCTAssertTrue(done)
+        let back = await WebPosition.measure(second)
+        XCTAssertEqual(back?.page, spot.page)
+        XCTAssertEqual(back?.fraction ?? 0, spot.fraction, accuracy: 0.01)
+        let tooFar = await WebPosition.restore(second, page: 99, fraction: 0, counted: true)
+        XCTAssertFalse(tooFar)
+    }
+
+    func testReaderRemembersSpot() async throws {
+        let manga = series("spot", source: "local")
+        let chapter = try XCTUnwrap(manga.chapters.first)
+        chapter.lastPage = 0
+        chapter.lastFraction = 0.4
+        XCTAssertTrue(chapter.started)
+        Library.setRead([chapter], true)
+        XCTAssertEqual(chapter.lastFraction, 0)
+        XCTAssertFalse(chapter.started)
+    }
+
+    /// Opens a long strip in the app's own reader and checks the exact scroll position.
+    func testReaderResumesInsideLongPage() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        for n in 1...5 {
+            let data = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 500), format: format).pngData { c in
+                UIColor(hue: Double(n) / 5, saturation: 1, brightness: 1, alpha: 1).setFill()
+                c.fill(CGRect(x: 0, y: 0, width: 100, height: 500))
+            }
+            try data.write(to: folder.appending(path: "\(n).png"))
+        }
+        let importer = LocalArchiveImporter()
+        await importer.pick([folder])
+        let saved = await importer.save()
+        let manga = try XCTUnwrap(saved)
+        defer { LocalArchiveImporter.delete(manga) }
+        let chapter = try XCTUnwrap(manga.chapters.first)
+        chapter.lastPage = 2
+        chapter.lastFraction = 0.5
+
+        let model = ReaderModel(manga: manga, chapter: chapter)
+        let config = ReaderConfig(mode: .webtoon, gap: 0, crop: false, background: .black, preload: 3, taps: .standard)
+        let controller = ReaderController(model: model, config: config, onMenu: {})
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        window.rootViewController = controller
+        window.isHidden = false
+        model.open(chapter)
+        try await Task.sleep(for: .seconds(4))
+        let strip = try XCTUnwrap(controller.view.subviews.first?.subviews.compactMap { $0 as? UICollectionView }.first)
+        func place() -> Double {
+            let frame = strip.layoutAttributesForItem(at: IndexPath(item: 2, section: 0))!.frame
+            return Double((strip.bounds.midY - frame.minY) / frame.height)
+        }
+        XCTAssertEqual(strip.layoutAttributesForItem(at: IndexPath(item: 2, section: 0))!.frame.height, 2000, accuracy: 1)
+        XCTAssertEqual(place(), 0.5, accuracy: 0.01)
+
+        strip.contentOffset.y += 400
+        model.close()
+        XCTAssertEqual(chapter.lastPage, 2)
+        XCTAssertEqual(chapter.lastFraction, 0.7, accuracy: 0.01)
+    }
 }

@@ -82,6 +82,8 @@ final class Chapter {
     var read: Bool = false
     var bookmarked: Bool = false
     var lastPage: Int = 0
+    /// Where the middle of the screen was within that page, from 0 to 1.
+    var lastFraction: Double = 0
     var pageCount: Int = 0
     var downloaded: Bool = false
     /// True when a library refresh discovered it, so it belongs in the Updates tab.
@@ -96,7 +98,7 @@ final class Chapter {
         self.name = name
     }
 
-    var started: Bool { !read && lastPage > 0 }
+    var started: Bool { !read && (lastPage > 0 || lastFraction > 0) }
 }
 
 @Model

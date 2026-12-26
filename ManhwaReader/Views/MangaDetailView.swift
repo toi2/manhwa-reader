@@ -192,7 +192,7 @@ struct MangaDetailView: View {
     private func subtitle(_ c: Chapter) -> String {
         var parts: [String] = []
         if let d = c.dateUpload { parts.append(d.formatted(date: .abbreviated, time: .omitted)) }
-        if c.started { parts.append("Page \(c.lastPage + 1)") }
+        if c.started { parts.append(c.pageCount > 0 ? "Page \(c.lastPage + 1) of \(c.pageCount)" : "\(Int(c.lastFraction * 100))%") }
         if !c.scanlator.isEmpty { parts.append(c.scanlator) }
         return parts.joined(separator: " · ")
     }

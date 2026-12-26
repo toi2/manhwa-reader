@@ -123,6 +123,7 @@ enum Library {
         for chapter in chapters {
             chapter.read = read
             chapter.lastPage = 0
+            chapter.lastFraction = 0
         }
         finishChange(chapters)
         guard read, sync, let manga = chapters.first?.manga, let highest = chapters.map(\.number).max() else { return }
@@ -185,6 +186,12 @@ enum Library {
         try await refresh(new)
         // Without chapters there is nowhere to keep the reading progress.
         guard !new.chapters.isEmpty else { throw AppError("\(SourceManager.shared.name(sourceID)) has no chapters for \"\(new.title)\", so nothing was moved.") }
+        transfer(old, to: new)
+        return new
+    }
+
+    /// Moves progress and settings to a series whose chapters are already loaded, then takes the old one out of the library.
+    static func transfer(_ old: Manga, to new: Manga) {
         let read = Set(old.chapters.filter(\.read).map(\.number))
         let marked = Set(old.chapters.filter(\.bookmarked).map(\.number))
         let pages = Dictionary(old.chapters.filter(\.started).map { ($0.number, $0.lastPage) }, uniquingKeysWith: max)
@@ -207,7 +214,6 @@ enum Library {
         old.inLibrary = false
         old.categories = []
         Store.save()
-        return new
     }
 }
 

@@ -31,6 +31,7 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         let y = Double(scroll.contentOffset.y + scroll.adjustedContentInset.top)
         let end = Double(scroll.contentSize.height - scroll.bounds.height)
         guard scroll.isDragging || scroll.isDecelerating else { lastOffset = y; turnedAt = y; return }
+        if forReading { restoring?.cancel(); scheduleMeasure() }
         // Remember where the finger last changed direction.
         if (y > lastOffset) == barsHidden { turnedAt = y }
         lastOffset = y
@@ -42,6 +43,58 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     func showBars() {
         turnedAt = lastOffset
         if barsHidden { withAnimation(.easeOut(duration: 0.2)) { barsHidden = false } }
+    }
+
+    // MARK: Remembering your place in a chapter
+
+    /// Called while you scroll, with the place you reached.
+    var onPosition: ((WebPosition) -> Void)?
+    private var wanted: (page: Int, fraction: Double, counted: Bool)?
+    private var restoring: Task<Void, Never>?
+    private var measuring: Task<Void, Never>?
+    /// The chapter's own address, after redirects. Following a link on the page must not change the saved place.
+    private var chapterAddress: String?
+
+    /// Opens a chapter and goes back to the saved place.
+    func open(_ url: URL, page: Int, fraction: Double, counted: Bool) {
+        restoring?.cancel()
+        measuring?.cancel()
+        measuring = nil
+        chapterAddress = nil
+        wanted = (page, fraction, counted)
+        load(url)
+    }
+
+    private func scheduleMeasure() {
+        guard measuring == nil else { return }
+        measuring = Task {
+            try? await Task.sleep(for: .seconds(0.8))
+            guard !Task.isCancelled else { return }
+            measuring = nil
+            await measure()
+        }
+    }
+
+    private func measure() async {
+        guard let webView, let chapterAddress, webView.url?.absoluteString.components(separatedBy: "#")[0] == chapterAddress else { return }
+        if let position = await WebPosition.measure(webView), chapterAddress == self.chapterAddress { onPosition?(position) }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard forReading, let wanted else { return }
+        self.wanted = nil
+        chapterAddress = webView.url?.absoluteString.components(separatedBy: "#")[0]
+        restoring = Task {
+            var settled = 0
+            // Pictures above your place may still load and push it down, so set it a few times. Touching the page stops this.
+            if wanted.page > 0 || wanted.fraction > 0 {
+                for _ in 0..<50 where settled < 8 {
+                    try? await Task.sleep(for: .seconds(0.4))
+                    guard !Task.isCancelled else { return }
+                    if await WebPosition.restore(webView, page: wanted.page, fraction: wanted.fraction, counted: wanted.counted) { settled += 1 }
+                }
+            }
+        }
     }
 
     private var watchers: [NSKeyValueObservation] = []
@@ -101,6 +154,8 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     private func detect() {
         detection?.cancel()
         series = nil
+        // Search results link to many series, so they are never a series themselves.
+        guard webView?.url?.host?.hasSuffix("duckduckgo.com") != true else { return }
         detection = Task {
             for wait in [1.0, 1.5, 2.5, 4.0] {
                 try? await Task.sleep(for: .seconds(wait))
@@ -117,19 +172,24 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     }
 
     func addToLibrary() async throws -> Manga {
+        let manga = try await saveSeries()
+        Library.add(manga, to: manga.categories)
+        if manga.sourceID.hasPrefix(WebSource.prefix) { try? Websites.add(String(manga.sourceID.dropFirst(WebSource.prefix.count))) }
+        return manga
+    }
+
+    /// Saves the series on screen with its chapters, without adding it to the library yet.
+    func saveSeries() async throws -> Manga {
         if let webtoonLink {
             guard let item = try await SourceManager.shared.source("webtoon").search(webtoonLink, page: 1).items.first else { throw AppError("This WEBTOON series was not found.") }
             let manga = Library.manga(for: item, sourceID: "webtoon")
             try await Library.refresh(manga, details: false)
-            Library.add(manga, to: manga.categories)
             return manga
         }
         guard let webView else { throw AppError("Open a series page first.") }
         let found = try await SmartWebExtractor.series(in: webView)
         guard !found.chapters.isEmpty else { throw AppError("No chapters were found on this page.") }
-        let manga = Library.save(found)
-        Library.add(manga, to: manga.categories)
-        return manga
+        return Library.save(found)
     }
 
     // MARK: Popups and ads
@@ -141,7 +201,7 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
 
     /// Pages may not open new windows. A tapped link to the same site opens in this one instead.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if action.navigationType == .linkActivated, let url = action.request.url, url.host == webView.url?.host { webView.load(action.request) }
+        if action.navigationType == .linkActivated, let url = action.request.url, url.host == webView.url?.host || webView.url?.host?.hasSuffix("duckduckgo.com") == true { webView.load(action.request) }
         return nil
     }
 
@@ -269,7 +329,8 @@ struct WebChapterView: View {
             Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).accessibilityIdentifier("closeWebChapter")
             VStack {
                 Text(chapter.manga?.title ?? "").font(.headline).lineLimit(1)
-                Text(chapter.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(chapter.started && chapter.pageCount > 0 ? "\(chapter.name) · Page \(chapter.lastPage + 1) of \(chapter.pageCount)" : chapter.name)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).accessibilityIdentifier("webChapterName")
             }
             .frame(maxWidth: .infinity)
             Button("Reload", systemImage: "arrow.clockwise") { model.webView?.reload() }.labelStyle(.iconOnly)
@@ -292,7 +353,15 @@ struct WebChapterView: View {
     private func open() {
         Router.shared.onWebsite = chapter
         guard let url = chapter.externalURL.flatMap(URL.init) else { return }
-        model.load(url)
+        let current = chapter
+        model.onPosition = { position in
+            guard !current.read, !AppSettings.shared.incognito else { return }
+            current.lastPage = position.page
+            current.lastFraction = position.fraction
+            current.pageCount = position.count
+            Store.save()
+        }
+        model.open(url, page: chapter.read ? 0 : chapter.lastPage, fraction: chapter.read ? 0 : chapter.lastFraction, counted: chapter.pageCount > 0)
         Library.recordHistory(chapter)
         Store.save()
     }

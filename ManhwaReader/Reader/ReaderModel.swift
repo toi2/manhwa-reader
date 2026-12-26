@@ -32,6 +32,10 @@ final class ReaderModel: ObservableObject {
     /// Changes when the list is replaced instead of extended.
     @Published private(set) var generation = 0
     private(set) var startItem = 0
+    /// Where to continue within the first page shown, from 0 to 1.
+    private(set) var startFraction = 0.0
+    /// Where the middle of the screen is within the current page. Set by the page view.
+    var pageFraction = 0.0
 
     let commands = PassthroughSubject<ReaderCommand, Never>()
     private let order: [Chapter]
@@ -80,6 +84,8 @@ final class ReaderModel: ObservableObject {
                 let start = fromStart || target.read ? 0 : min(target.lastPage, pages.count - 1)
                 loadedKeys = [target.key]
                 startItem = start
+                startFraction = fromStart || target.read || start != target.lastPage ? 0 : target.lastFraction
+                pageFraction = startFraction
                 pageCount = pages.count
                 pageIndex = start
                 items = pages.map(ReaderItem.page) + [.transition(finished: target.key, next: neighbour(1)?.key)]
@@ -163,7 +169,10 @@ final class ReaderModel: ObservableObject {
         lastTick = now
         guard !AppSettings.shared.incognito, pageCount > 0 else { return }
         manga.readSeconds += seconds
-        if !finished.contains(chapter.key), !chapter.read { chapter.lastPage = pageIndex }
+        if !finished.contains(chapter.key), !chapter.read {
+            chapter.lastPage = pageIndex
+            chapter.lastFraction = pageFraction
+        }
         Store.save()
     }
 

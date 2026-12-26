@@ -27,6 +27,8 @@ struct BackupFile: Codable {
         var externalURL: String?
         var read, bookmarked, isUpdate: Bool
         var lastPage: Int
+        /// Missing in older backups.
+        var lastFraction: Double?
         var readAt: Date?
     }
     struct TrackingItem: Codable {
@@ -63,7 +65,7 @@ enum Backup {
                 chapters: m.chapters.map { c in
                     BackupFile.ChapterItem(id: c.remoteID, name: c.name, scanlator: c.scanlator, number: c.number, order: c.sourceOrder,
                                            dateUpload: c.dateUpload, dateFetched: c.dateFetched, externalURL: c.externalURL, read: c.read,
-                                           bookmarked: c.bookmarked, isUpdate: c.isUpdate, lastPage: c.lastPage, readAt: c.history?.readAt)
+                                           bookmarked: c.bookmarked, isUpdate: c.isUpdate, lastPage: c.lastPage, lastFraction: c.lastFraction, readAt: c.history?.readAt)
                 },
                 tracking: m.tracking.map { t in
                     BackupFile.TrackingItem(malID: t.malID, title: t.title, status: t.statusRaw, score: t.score, progress: t.progress,
@@ -135,7 +137,10 @@ enum Backup {
             }()
             chapter.read = chapter.read || c.read
             chapter.bookmarked = chapter.bookmarked || c.bookmarked
-            if !chapter.read { chapter.lastPage = max(chapter.lastPage, c.lastPage) }
+            if !chapter.read, c.lastPage > chapter.lastPage || (c.lastPage == chapter.lastPage && (c.lastFraction ?? 0) > chapter.lastFraction) {
+                chapter.lastPage = c.lastPage
+                chapter.lastFraction = c.lastFraction ?? 0
+            }
             if let readAt = c.readAt, chapter.history == nil {
                 let h = HistoryItem(chapter: chapter, readAt: readAt)
                 Store.context.insert(h)
