@@ -277,4 +277,62 @@ final class LogicTests: XCTestCase {
         XCTAssertTrue(AdBlocker.isAd(URL(string: "https://ad.doubleclick.net/x")))
         XCTAssertFalse(AdBlocker.isAd(URL(string: "https://notdoubleclick.net/x")))
     }
+
+    func testLocalImport() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder.appending(path: "Chapter 3"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let zip = try XCTUnwrap(Data(base64Encoded: "UEsDBBQAAAAIALtFml3auw8kSQAAAEkAAAAKAAAAcGFnZTEwLnBuZ+sM8HPn5ZLiYmBg4PX0cAliYGBgAWEOJgYGBrXJnJoMDAwCni6OIRVzkhMSfvS3dDxiYOjbzP9x82J9YwYGBgZPVz+XdU4JTQBQSwMEFAAAAAgAu0WaXRDVeq5IAAAASAAAAAkAAABwYWdlMi5wbmfrDPBz5+WS4mJgYOD19HAJYmBgYAFhDiYGBga1yZyaDAwM/J4ujiEVc5ITfpxvcDhSyDBvMf/H1O0pHAwMDAyern4u65wSmgBQSwMEFAAAAAgAu0WaXdtm0WlLAAAASgAAAAkAAABwYWdlMS5wbmfrDPBz5+WS4mJgYOD19HAJYmBgYAFhDiYGBga1yZyaDAwMgp4ujiEVc5J/nD/A4M4hFsfHsG4y/8dlUzyUGRgYGDxd/VzWOSU0AQBQSwMEFAAAAAgAu0WaXYMW3IwDAAAAAQAAABIAAABfX01BQ09TWC9wYWdlMS5wbmerAABQSwMEFAAAAAgAu0WaXawqk9gEAAAAAgAAAAkAAABub3Rlcy50eHTLyAQAUEsBAhQDFAAAAAgAu0WaXdq7DyRJAAAASQAAAAoAAAAAAAAAAAAAAIABAAAAAHBhZ2UxMC5wbmdQSwECFAMUAAAACAC7RZpdENV6rkgAAABIAAAACQAAAAAAAAAAAAAAgAFxAAAAcGFnZTIucG5nUEsBAhQDFAAAAAgAu0WaXdtm0WlLAAAASgAAAAkAAAAAAAAAAAAAAIAB4AAAAHBhZ2UxLnBuZ1BLAQIUAxQAAAAIALtFml2DFtyMAwAAAAEAAAASAAAAAAAAAAAAAACAAVIBAABfX01BQ09TWC9wYWdlMS5wbmdQSwECFAMUAAAACAC7RZpdrCqT2AQAAAACAAAACQAAAAAAAAAAAAAAgAGFAQAAbm90ZXMudHh0UEsFBgAAAAAFAAUAHQEAALABAAAAAA=="))
+        let files = [folder.appending(path: "My_Comic - Chapter 1.cbz"), folder.appending(path: "My_Comic - Chapter 2.zip")]
+        for file in files { try zip.write(to: file) }
+        try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNgZGKGIwbiOAAJ1ABhE9S39wAAAABJRU5ErkJggg==")).write(to: folder.appending(path: "Chapter 3/1.png"))
+
+        let importer = LocalArchiveImporter()
+        await importer.pick(files)
+        XCTAssertNil(importer.errorText)
+        XCTAssertEqual(importer.title, "My Comic")
+        XCTAssertEqual(importer.chapters.map(\.count), [3, 3])
+        let saved = await importer.save()
+        let manga = try XCTUnwrap(saved)
+        XCTAssertTrue(manga.inLibrary)
+        XCTAssertEqual(manga.downloadedCount, 2)
+        XCTAssertEqual(manga.chapters.map(\.number).sorted(), [1, 2])
+
+        // Page 2 comes before page 10, and the cover is page 1.
+        let first = try XCTUnwrap(Library.resumeChapter(manga))
+        XCTAssertEqual(DownloadManager.files(first.key).map(\.lastPathComponent), ["0001.png", "0002.png", "0003.png"])
+        let cover = try await ImagePipeline.shared.image(ImageRequest(url: try XCTUnwrap(manga.coverURL)))
+        XCTAssertEqual(cover.size.width, 4)
+        let pages = try await LocalSource().pages(first.remoteID)
+        XCTAssertEqual(pages.count, 3)
+
+        // A folder added to the same series, and nothing twice.
+        await importer.pick([folder.appending(path: "Chapter 3")])
+        _ = await importer.save(to: manga)
+        XCTAssertEqual(manga.totalCount, 3)
+        await importer.pick(files)
+        let again = await importer.save(to: manga)
+        XCTAssertNil(again)
+        XCTAssertEqual(manga.totalCount, 3)
+
+        // "Delete after reading" leaves imported comics alone.
+        DownloadManager.shared.delete(manga.chapters)
+        XCTAssertEqual(manga.downloadedCount, 3)
+        let place = try LocalFiles.directory(manga.remoteID)
+        LocalArchiveImporter.delete(manga)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: place.path))
+    }
+
+    func testLocalImportRefusesBadFiles() async throws {
+        XCTAssertThrowsError(try LocalFiles.file("local:../../x/1.png"))
+        XCTAssertThrowsError(try LocalFiles.directory(".."))
+        XCTAssertEqual(LocalArchiveReader.numbers(for: ["a", "b"], after: [1, 2]), [3, 4])
+        XCTAssertEqual(LocalArchiveReader.title(from: "Hero 012"), "Hero")
+        let file = FileManager.default.temporaryDirectory.appending(path: "broken.cbz")
+        try Data("not a zip".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let importer = LocalArchiveImporter()
+        await importer.pick([file])
+        XCTAssertTrue(importer.errorText?.contains("could not be opened") == true)
+    }
 }

@@ -114,7 +114,8 @@ final class SourceManager: ObservableObject {
     }
 
     func name(_ id: String) -> String {
-        id.hasPrefix(WebSource.prefix) ? String(id.dropFirst(WebSource.prefix.count)) : (record(id)?.name ?? id)
+        if id == LocalSource.id { return "My files" }
+        return id.hasPrefix(WebSource.prefix) ? String(id.dropFirst(WebSource.prefix.count)) : (record(id)?.name ?? id)
     }
 
     /// Sources that are switched on, trusted, and allowed by the 18+ setting. Pinned ones come first.
@@ -125,6 +126,7 @@ final class SourceManager: ObservableObject {
     }
 
     func source(_ id: String) throws -> any MangaSource {
+        if id == LocalSource.id { return LocalSource() }
         if id.hasPrefix(WebSource.prefix) { return WebSource() }
         if let source = running[id] { return source }
         guard let record = record(id) else { throw AppError("The source \"\(id)\" is not installed.") }

@@ -45,7 +45,7 @@ final class DownloadManager: ObservableObject {
 
     func add(_ chapters: [Chapter]) {
         var order = (items().last?.order ?? 0) + 1
-        for chapter in chapters where !chapter.downloaded && chapter.externalURL == nil && !queued.contains(chapter.key) {
+        for chapter in chapters where !chapter.downloaded && chapter.externalURL == nil && chapter.manga?.sourceID != LocalSource.id && !queued.contains(chapter.key) {
             Store.context.insert(DownloadItem(chapter: chapter, order: order))
             queued.insert(chapter.key)
             order += 1
@@ -139,7 +139,7 @@ final class DownloadManager: ObservableObject {
                 next += 1
                 group.addTask {
                     if FileManager.default.fileExists(atPath: file.path) { return }
-                    let data = try await ImagePipeline.shared.data(page.url, headers: page.headers ?? [:])
+                    let data = try await Self.fetch(page)
                     try data.write(to: file, options: .atomic)
                 }
             }
@@ -160,6 +160,16 @@ final class DownloadManager: ObservableObject {
         Store.save()
     }
 
+    /// Tries a page three times when the connection drops. HTTP already waits and retries when a site is busy.
+    private nonisolated static func fetch(_ page: SPage) async throws -> Data {
+        for attempt in 1...2 {
+            do { return try await ImagePipeline.shared.data(page.url, headers: page.headers ?? [:]) } catch let error as URLError where error.code != .cancelled {
+                try await Task.sleep(for: .seconds(attempt * 2))
+            }
+        }
+        return try await ImagePipeline.shared.data(page.url, headers: page.headers ?? [:])
+    }
+
     // MARK: Files
 
     static func location(_ key: String) -> URL {
@@ -171,12 +181,15 @@ final class DownloadManager: ObservableObject {
     }
 
     static func files(_ key: String) -> [URL] {
+        // Imported comics are read from their own folder.
+        if key.hasPrefix(LocalSource.id + "|"), let id = key.split(separator: "|").last { return LocalFiles.pages(String(id)) }
         let list = (try? FileManager.default.contentsOfDirectory(at: location(key), includingPropertiesForKeys: nil)) ?? []
         return list.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
     func delete(_ chapters: [Chapter]) {
-        for chapter in chapters where chapter.downloaded {
+        // Imported comics are the only copy in the app, so "delete after reading" must not touch them.
+        for chapter in chapters where chapter.downloaded && chapter.manga?.sourceID != LocalSource.id {
             try? FileManager.default.removeItem(at: Self.location(chapter.key))
             chapter.downloaded = false
         }

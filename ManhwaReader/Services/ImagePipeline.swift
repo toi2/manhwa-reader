@@ -48,6 +48,7 @@ actor ImagePipeline {
     }
 
     func data(_ url: String, headers: [String: String] = [:]) async throws -> Data {
+        if url.hasPrefix(LocalFiles.scheme) { return try Data(contentsOf: LocalFiles.file(url)) }
         if let file = URL(string: url), file.isFileURL { return try Data(contentsOf: file) }
         let file = Self.folder.appending(path: Self.fileName(url))
         if let data = try? Data(contentsOf: file) {

@@ -27,7 +27,7 @@ struct MangaDetailView: View {
 
     /// Explains a list that does not start at the beginning.
     private var missingNote: String? {
-        guard !chapters.isEmpty, let first = manga.chapters.map(\.number).filter({ $0 > 0 }).min(), first >= 2 else { return nil }
+        guard manga.sourceID != LocalSource.id, !chapters.isEmpty, let first = manga.chapters.map(\.number).filter({ $0 > 0 }).min(), first >= 2 else { return nil }
         return "\(SourceManager.shared.name(manga.sourceID)) does not have the chapters before \(first.chapterText). Publishers often have them removed."
     }
 
@@ -173,7 +173,7 @@ struct MangaDetailView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("chapterRow")
-            if selection == nil { DownloadButton(chapter: chapter) }
+            if selection == nil, manga.sourceID != LocalSource.id { DownloadButton(chapter: chapter) }
         }
         .listRowBackground(Color.clear)
         .swipeActions(edge: .trailing) {
