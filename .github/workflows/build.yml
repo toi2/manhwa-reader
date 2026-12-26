@@ -9,6 +9,10 @@ on:
       only:
         description: "Run just this test, such as ManhwaReaderUITests/AppFlowTests/testMigrateOne"
         default: ""
+      ios27:
+        description: "Test on iOS 27.3"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -22,10 +26,14 @@ env:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.ios27 && 'xcode-27' || 'macos-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+
+      - name: Use the newest Xcode
+        if: inputs.ios27
+        run: sudo xcode-select -s /Applications/Xcode_27.3.app
 
       - name: Make the Xcode project
         run: |
@@ -53,11 +61,12 @@ jobs:
           ONLY: ${{ inputs.only }}
         run: |
           set -o pipefail
+          xcrun simctl list devices available | grep -E '^--|Pro'
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'Pro' in x['name'] and 'iPhone' in x['name']][-1])")
           xcodebuild test \
             -project ManhwaReader.xcodeproj -scheme ManhwaReader \
             -destination "id=$ID" -derivedDataPath build-test \
-            -resultBundlePath tests.xcresult CODE_SIGNING_ALLOWED=NO ${ONLY:+"-only-testing:$ONLY"} \
+            -resultBundlePath tests.xcresult CODE_SIGNING_ALLOWED=NO ${ONLY:+-configuration Release ENABLE_TESTABILITY=YES "-only-testing:$ONLY"} \
             2>&1 | tee test.log | grep -E "error:|Test Case.*(passed|failed)|\*\*"
 
       - name: Save screenshots
