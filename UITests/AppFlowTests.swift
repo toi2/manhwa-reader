@@ -238,6 +238,8 @@ final class AppFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["closeWebChapter"].exists, "The bars should hide while reading")
         for _ in 0..<4 where !app.buttons["closeWebChapter"].exists { page.swipeDown() }
         wait(app.buttons["closeWebChapter"])
+        sleep(3)
+        snap("43c-webtoon-before-closing")
         app.buttons["closeWebChapter"].tap()
         // The place is saved, shown in the list, and used again.
         let row = app.buttons["chapterRow"].firstMatch
