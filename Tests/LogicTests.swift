@@ -417,9 +417,13 @@ final class LogicTests: XCTestCase {
         let model = ReaderModel(manga: manga, chapter: chapter)
         let config = ReaderConfig(mode: .webtoon, gap: 0, crop: false, background: .black, preload: 3, taps: .standard)
         let controller = ReaderController(model: model, config: config, onMenu: {})
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        // A window needs the running app's scene, or iOS never lays it out.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
         window.rootViewController = controller
         window.isHidden = false
+        defer { window.isHidden = true }
         model.open(chapter)
         try await Task.sleep(for: .seconds(4))
         let strip = try XCTUnwrap(controller.view.subviews.first?.subviews.compactMap { $0 as? UICollectionView }.first)
@@ -427,10 +431,12 @@ final class LogicTests: XCTestCase {
             let frame = strip.layoutAttributesForItem(at: IndexPath(item: 2, section: 0))!.frame
             return Double((strip.bounds.midY - frame.minY) / frame.height)
         }
-        XCTAssertEqual(strip.layoutAttributesForItem(at: IndexPath(item: 2, section: 0))!.frame.height, 2000, accuracy: 1)
+        let width = Double(strip.bounds.width)
+        XCTAssertGreaterThan(width, 300)
+        XCTAssertEqual(Double(strip.layoutAttributesForItem(at: IndexPath(item: 2, section: 0))!.frame.height), width * 5, accuracy: 1)
         XCTAssertEqual(place(), 0.5, accuracy: 0.01)
 
-        strip.contentOffset.y += 400
+        strip.contentOffset.y += width
         model.close()
         XCTAssertEqual(chapter.lastPage, 2)
         XCTAssertEqual(chapter.lastFraction, 0.7, accuracy: 0.01)

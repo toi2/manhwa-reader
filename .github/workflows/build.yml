@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Run just this test, such as ManhwaReaderUITests/AppFlowTests/testMigrateOne"
+        description: "Run just these tests, such as ManhwaReaderUITests/AppFlowTests/testMigrateOne"
         default: ""
       upgrade_from:
         description: "Also test updating from this older commit"
@@ -69,11 +69,11 @@ jobs:
           xcodebuild test \
             -project ManhwaReader.xcodeproj -scheme ManhwaReader \
             -destination "id=$ID" -derivedDataPath build-test \
-            -resultBundlePath tests.xcresult CODE_SIGNING_ALLOWED=NO ${ONLY:+-configuration Release ENABLE_TESTABILITY=YES "-only-testing:$ONLY"} \
+            -resultBundlePath tests.xcresult CODE_SIGNING_ALLOWED=NO ${ONLY:+-configuration Release ENABLE_TESTABILITY=YES} ${ONLY:+$(printf -- "-only-testing:%s " $ONLY)} \
             2>&1 | tee test.log | grep -E "error:|Test Case.*(passed|failed)|\*\*"
 
       - name: Test updating from an older version
-        if: inputs.upgrade_from && github.ref != 'refs/heads/main'
+        if: "!cancelled() && inputs.upgrade_from && github.ref != 'refs/heads/main'"
         env:
           OLD: ${{ inputs.upgrade_from }}
         run: |

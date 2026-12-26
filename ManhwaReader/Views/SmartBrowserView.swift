@@ -31,7 +31,11 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         let y = Double(scroll.contentOffset.y + scroll.adjustedContentInset.top)
         let end = Double(scroll.contentSize.height - scroll.bounds.height)
         guard scroll.isDragging || scroll.isDecelerating else { lastOffset = y; turnedAt = y; return }
-        if forReading { restoring?.cancel(); scheduleMeasure() }
+        if forReading {
+            restoring?.cancel()
+            wanted = nil
+            scheduleMeasure()
+        }
         // Remember where the finger last changed direction.
         if (y > lastOffset) == barsHidden { turnedAt = y }
         lastOffset = y
@@ -52,15 +56,16 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     private var wanted: (page: Int, fraction: Double, counted: Bool)?
     private var restoring: Task<Void, Never>?
     private var measuring: Task<Void, Never>?
-    /// The chapter's own address, after redirects. Following a link on the page must not change the saved place.
-    private var chapterAddress: String?
+    /// True after you tapped a link to another page, so that page does not change the saved place.
+    private var leftChapter = false
+    private var chapterItem: WKBackForwardListItem?
 
     /// Opens a chapter and goes back to the saved place.
     func open(_ url: URL, page: Int, fraction: Double, counted: Bool) {
         restoring?.cancel()
         measuring?.cancel()
         measuring = nil
-        chapterAddress = nil
+        leftChapter = false
         wanted = (page, fraction, counted)
         load(url)
     }
@@ -75,25 +80,33 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         }
     }
 
-    private func measure() async {
-        guard let webView, let chapterAddress, webView.url?.absoluteString.components(separatedBy: "#")[0] == chapterAddress else { return }
-        if let position = await WebPosition.measure(webView), chapterAddress == self.chapterAddress { onPosition?(position) }
+    /// Also called when the chapter closes, so the last moment is not lost.
+    func measure() async {
+        // Nothing to save before the page has gone back to the old place.
+        guard let webView, !leftChapter, wanted == nil, let save = onPosition else { return }
+        // `save` belongs to the chapter that was open when measuring began.
+        if let position = await WebPosition.measure(webView) { save(position) }
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        guard forReading, let wanted else { return }
-        self.wanted = nil
-        chapterAddress = webView.url?.absoluteString.components(separatedBy: "#")[0]
+        guard forReading else { return }
+        if leftChapter {
+            // Going back to the chapter counts as reading it again.
+            if webView.backForwardList.currentItem === chapterItem { leftChapter = false }
+            return
+        }
+        chapterItem = webView.backForwardList.currentItem
+        restoring?.cancel()
+        guard let wanted, wanted.page > 0 || wanted.fraction > 0 else { return }
         restoring = Task {
             var settled = 0
             // Pictures above your place may still load and push it down, so set it a few times. Touching the page stops this.
-            if wanted.page > 0 || wanted.fraction > 0 {
-                for _ in 0..<50 where settled < 8 {
-                    try? await Task.sleep(for: .seconds(0.4))
-                    guard !Task.isCancelled else { return }
-                    if await WebPosition.restore(webView, page: wanted.page, fraction: wanted.fraction, counted: wanted.counted) { settled += 1 }
-                }
+            for _ in 0..<50 where settled < 8 {
+                try? await Task.sleep(for: .seconds(0.4))
+                guard !Task.isCancelled else { return }
+                if await WebPosition.restore(webView, page: wanted.page, fraction: wanted.fraction, counted: wanted.counted) { settled += 1 }
             }
+            self.wanted = nil
         }
     }
 
@@ -196,7 +209,10 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url, ["http", "https", "about", "blob", "data"].contains(url.scheme?.lowercased() ?? "") else { return .cancel }
-        return AdBlocker.isAd(url) ? .cancel : .allow
+        if AdBlocker.isAd(url) { return .cancel }
+        if forReading, action.targetFrame?.isMainFrame == true, action.navigationType == .linkActivated || action.navigationType == .formSubmitted,
+           url.absoluteString.components(separatedBy: "#")[0] != webView.url?.absoluteString.components(separatedBy: "#")[0] { leftChapter = true }
+        return .allow
     }
 
     /// Pages may not open new windows. A tapped link to the same site opens in this one instead.
@@ -326,7 +342,7 @@ struct WebChapterView: View {
 
     @ViewBuilder private var topBar: some View {
         HStack {
-            Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).accessibilityIdentifier("closeWebChapter")
+            Button("Close", systemImage: "xmark") { Task { await model.measure() }; dismiss() }.labelStyle(.iconOnly).accessibilityIdentifier("closeWebChapter")
             VStack {
                 Text(chapter.manga?.title ?? "").font(.headline).lineLimit(1)
                 Text(chapter.started && chapter.pageCount > 0 ? "\(chapter.name) · Page \(chapter.lastPage + 1) of \(chapter.pageCount)" : chapter.name)
