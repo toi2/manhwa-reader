@@ -228,9 +228,20 @@ final class AppFlowTests: XCTestCase {
         app.buttons["chapterRow"].firstMatch.tap()
         sleep(8)
         snap("43-webtoon-episode")
-        for name in ["Close", "Done"] where app.buttons[name].firstMatch.exists { app.buttons[name].firstMatch.tap(); break }
+        wait(app.buttons["closeWebChapter"])
+        let page = app.webViews.firstMatch
+        wait(page)
+        page.swipeUp()
+        page.swipeUp()
         sleep(2)
+        snap("43b-webtoon-full-screen")
+        XCTAssertFalse(app.buttons["closeWebChapter"].exists, "The bars should hide while reading")
+        for _ in 0..<4 where !app.buttons["closeWebChapter"].exists { page.swipeDown() }
+        wait(app.buttons["closeWebChapter"])
+        app.buttons["closeWebChapter"].tap()
+        wait(app.alerts["Did you finish it?"])
         snap("44-webtoon-closed")
+        app.alerts.buttons["Mark as read"].tap()
     }
 
     func testSmartBrowser() {
@@ -247,6 +258,12 @@ final class AppFlowTests: XCTestCase {
         wait(app.buttons["addFromWeb"], 45)
         sleep(2)
         snap("51-web-series")
+        app.webViews.firstMatch.swipeUp()
+        sleep(2)
+        snap("51b-web-full-screen")
+        XCTAssertFalse(bar.exists, "The address bar should hide while scrolling")
+        for _ in 0..<4 where !bar.exists { app.webViews.firstMatch.swipeDown() }
+        wait(bar)
         app.buttons["addFromWeb"].tap()
         wait(app.navigationBars["Categories"])
         snap("52-web-added")

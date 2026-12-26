@@ -189,6 +189,19 @@ enum AdBlocker {
         return configuration
     }
 
+    /// Hides a website's own menu bars while you read a chapter. Tall elements stay, because they may hold the comic.
+    static let hideSiteBars = WKUserScript(source: #"""
+    (() => {
+      const bars = 'header, footer, nav, [role="banner"], [role="navigation"], [role="contentinfo"], .viewer_footer, .downapp_area2, #_webToAppCTA';
+      const hide = () => document.querySelectorAll(bars).forEach(e => {
+        if (e.offsetHeight < 300 && !/cookie|consent/i.test(e.id + ' ' + e.className)) e.style.setProperty('display', 'none', 'important');
+      });
+      hide();
+      addEventListener('load', hide);
+      [800, 2000, 4000].forEach(t => setTimeout(hide, t));
+    })();
+    """#, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient)
+
     static func isAd(_ url: URL?) -> Bool {
         guard let host = url?.host?.lowercased() else { return false }
         return domains.contains { host == $0 || host.hasSuffix("." + $0) }

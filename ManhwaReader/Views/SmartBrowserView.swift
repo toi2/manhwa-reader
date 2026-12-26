@@ -16,6 +16,33 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     @Published private(set) var url: URL?
     @Published private(set) var series: WebSeries?
     @Published var errorText: String?
+    /// True while you scroll down, so the page can fill the screen.
+    @Published private(set) var barsHidden = false
+
+    /// Chapter pages also lose the website's own menu bars.
+    private let forReading: Bool
+    init(forReading: Bool = false) { self.forReading = forReading }
+
+    private var turnedAt = 0.0
+    private var lastOffset = 0.0
+
+    /// Scrolling down hides the bars. Scrolling up, or reaching the top or bottom, brings them back.
+    private func scrolled(_ scroll: UIScrollView) {
+        let y = Double(scroll.contentOffset.y + scroll.adjustedContentInset.top)
+        let end = Double(scroll.contentSize.height - scroll.bounds.height)
+        guard scroll.isDragging || scroll.isDecelerating else { lastOffset = y; turnedAt = y; return }
+        // Remember where the finger last changed direction.
+        if (y > lastOffset) == barsHidden { turnedAt = y }
+        lastOffset = y
+        if y < 20 || (forReading && end > 0 && y > end - 40) { showBars() }
+        else if !barsHidden, y - turnedAt > 40 { withAnimation(.easeOut(duration: 0.2)) { barsHidden = true }; turnedAt = y }
+        else if barsHidden, turnedAt - y > 120 { showBars() }
+    }
+
+    func showBars() {
+        turnedAt = lastOffset
+        if barsHidden { withAnimation(.easeOut(duration: 0.2)) { barsHidden = false } }
+    }
 
     private var watchers: [NSKeyValueObservation] = []
     private var detection: Task<Void, Never>?
@@ -34,6 +61,7 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
 
     func load(_ url: URL) {
         errorText = nil
+        showBars()
         Task {
             let view = await prepared()
             view.load(URLRequest(url: url))
@@ -44,6 +72,7 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         if let webView { return webView }
         let configuration = await AdBlocker.configuration()
         if let webView { return webView }
+        if forReading { configuration.userContentController.addUserScript(AdBlocker.hideSiteBars) }
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -55,7 +84,8 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
             view.observe(\.canGoBack) { [weak self] v, _ in MainActor.assumeIsolated { self?.canGoBack = v.canGoBack } },
             view.observe(\.canGoForward) { [weak self] v, _ in MainActor.assumeIsolated { self?.canGoForward = v.canGoForward } },
             // Also catches sites that change the address without loading a new page.
-            view.observe(\.url) { [weak self] v, _ in MainActor.assumeIsolated { self?.url = v.url; self?.detect() } },
+            view.observe(\.url) { [weak self] v, _ in MainActor.assumeIsolated { self?.url = v.url; self?.showBars(); if self?.forReading == false { self?.detect() } } },
+            view.scrollView.observe(\.contentOffset) { [weak self] v, _ in MainActor.assumeIsolated { self?.scrolled(v) } },
         ]
         webView = view
         return view
@@ -141,10 +171,10 @@ struct SmartBrowserView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            addressBar
-            if model.isLoading { ProgressView(value: model.progress).progressViewStyle(.linear) }
+            if !model.barsHidden { addressBar }
+            if model.isLoading, !model.barsHidden { ProgressView(value: model.progress).progressViewStyle(.linear) }
             ZStack(alignment: .bottom) {
-                if let webView = model.webView { WebPage(webView: webView) } else { welcome }
+                if let webView = model.webView { WebPage(webView: webView).ignoresSafeArea(edges: model.barsHidden ? .all : []) } else { welcome }
                 if model.series != nil || model.webtoonLink != nil { addButton }
             }
         }
@@ -206,7 +236,7 @@ struct SmartBrowserView: View {
 /// Reads a chapter on its website, with ads blocked and buttons for the next and previous chapter.
 struct WebChapterView: View {
     @State var chapter: Chapter
-    @StateObject private var model = BrowserModel()
+    @StateObject private var model = BrowserModel(forReading: true)
     @Environment(\.dismiss) private var dismiss
 
     private func neighbour(_ step: Int) -> Chapter? {
@@ -218,32 +248,43 @@ struct WebChapterView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).accessibilityIdentifier("closeWebChapter")
-                VStack {
-                    Text(chapter.manga?.title ?? "").font(.headline).lineLimit(1)
-                    Text(chapter.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                .frame(maxWidth: .infinity)
-                Button("Reload", systemImage: "arrow.clockwise") { model.webView?.reload() }.labelStyle(.iconOnly)
-            }
-            .padding(.horizontal).padding(.vertical, 8)
-            if model.isLoading { ProgressView(value: model.progress).progressViewStyle(.linear) }
-            if let webView = model.webView { WebPage(webView: webView) } else { Spacer() }
-            HStack {
-                Button("Previous", systemImage: "chevron.left") { move(-1) }.disabled(neighbour(-1) == nil)
-                Spacer()
-                Button(chapter.read ? "Read" : "Mark as read", systemImage: chapter.read ? "checkmark.circle.fill" : "circle") { Library.setRead([chapter], !chapter.read) }
-                Spacer()
-                Button("Next") { move(1) }.disabled(neighbour(1) == nil)
-            }
-            .padding()
+            if !model.barsHidden { topBar }
+            if let webView = model.webView { WebPage(webView: webView).ignoresSafeArea(edges: model.barsHidden ? .all : []) } else { Spacer() }
+            if !model.barsHidden { bottomBar }
         }
+        .statusBarHidden(model.barsHidden)
+        .persistentSystemOverlays(model.barsHidden ? .hidden : .automatic)
         .errorAlert($model.errorText)
         .onAppear { open() }
     }
 
+    @ViewBuilder private var topBar: some View {
+        HStack {
+            Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).accessibilityIdentifier("closeWebChapter")
+            VStack {
+                Text(chapter.manga?.title ?? "").font(.headline).lineLimit(1)
+                Text(chapter.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            Button("Reload", systemImage: "arrow.clockwise") { model.webView?.reload() }.labelStyle(.iconOnly)
+        }
+        .padding(.horizontal).padding(.vertical, 8)
+        if model.isLoading { ProgressView(value: model.progress).progressViewStyle(.linear) }
+    }
+
+    private var bottomBar: some View {
+        HStack {
+            Button("Previous", systemImage: "chevron.left") { move(-1) }.disabled(neighbour(-1) == nil)
+            Spacer()
+            Button(chapter.read ? "Read" : "Mark as read", systemImage: chapter.read ? "checkmark.circle.fill" : "circle") { Library.setRead([chapter], !chapter.read) }
+            Spacer()
+            Button("Next") { move(1) }.disabled(neighbour(1) == nil)
+        }
+        .padding()
+    }
+
     private func open() {
+        Router.shared.onWebsite = chapter
         guard let url = chapter.externalURL.flatMap(URL.init) else { return }
         model.load(url)
         Library.recordHistory(chapter)

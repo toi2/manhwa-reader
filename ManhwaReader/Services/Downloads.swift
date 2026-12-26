@@ -137,26 +137,25 @@ final class DownloadManager: ObservableObject {
         let temporary = final.appendingPathExtension("part")
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
 
-        var done = 0
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            var next = 0
-            func addNext() {
-                guard next < pages.count else { return }
-                let page = pages[next], file = temporary.appending(path: String(format: "%04d", next))
-                next += 1
-                group.addTask {
-                    if FileManager.default.fileExists(atPath: file.path) { return }
-                    let data = try await Self.fetch(page)
-                    try data.write(to: file, options: .atomic)
+        // Three workers share the pages: 0, 3, 6… and 1, 4, 7… and 2, 5, 8…
+        let step = 1 / Double(pages.count)
+        let workers = (0..<3).map { lane in
+            Task { @MainActor in
+                for index in stride(from: lane, to: pages.count, by: 3) {
+                    try Task.checkCancellation()
+                    try await Self.save(pages[index], to: temporary.appending(path: String(format: "%04d", index)))
+                    self.progress = min(1, self.progress + step)
                 }
             }
-            for _ in 0..<3 { addNext() }
-            while try await group.next() != nil {
-                done += 1
-                progress = Double(done) / Double(pages.count)
-                addNext()
-            }
         }
+        try await withTaskCancellationHandler {
+            do { for worker in workers { try await worker.value } } catch {
+                // Wait for the others to stop too, so none of them writes into the next chapter's progress.
+                workers.forEach { $0.cancel() }
+                for worker in workers { _ = await worker.result }
+                throw error
+            }
+        } onCancel: { workers.forEach { $0.cancel() } }
         try Task.checkCancellation()
         try? FileManager.default.removeItem(at: final)
         try FileManager.default.moveItem(at: temporary, to: final)
@@ -165,6 +164,11 @@ final class DownloadManager: ObservableObject {
         chapter.pageCount = pages.count
         chapter.manga?.recount()
         Store.save()
+    }
+
+    private nonisolated static func save(_ page: SPage, to file: URL) async throws {
+        if FileManager.default.fileExists(atPath: file.path) { return }
+        try await fetch(page).write(to: file, options: .atomic)
     }
 
     /// Tries a page three times when the connection drops. HTTP already waits and retries when a site is busy.

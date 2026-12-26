@@ -8,12 +8,17 @@ func languageName(_ code: String) -> String {
 struct BrowseView: View {
     enum Tab: String, CaseIterable { case web = "Web", sources = "Sources", extensions = "Extensions", migrate = "Migrate" }
     @AppStorage("browseTab") private var tab = Tab.web
+    @ObservedObject private var browser = BrowserModel.shared
+    /// The website fills the screen while you scroll down.
+    private var fullScreen: Bool { tab == .web && browser.barsHidden }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Section", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8)
+                if !fullScreen {
+                    Picker("Section", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) } }
+                        .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8)
+                }
                 switch tab {
                 case .web: SmartBrowserView()
                 case .sources: SourcesTab()
@@ -24,6 +29,8 @@ struct BrowseView: View {
             .screenBackground()
             .navigationTitle("Browse")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(fullScreen ? .hidden : .automatic, for: .navigationBar, .tabBar)
+            .statusBarHidden(fullScreen)
             .navigationDestination(for: Manga.self) { MangaDetailView(manga: $0) }
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
@@ -227,22 +234,23 @@ struct GlobalSearchView: View {
         .task(id: submitted) { if !submitted.isEmpty, results.isEmpty || query == submitted { await search(submitted) } }
     }
 
+    /// One independent job per source. A task group did this before, and iOS 27 stopped the app
+    /// when a search finished while the screen was still opening.
     private func search(_ text: String) async {
         let sources = SourceManager.shared.active()
         results = sources.map { Result(id: $0.id, name: $0.name) }
-        await withTaskGroup(of: (String, [SManga]?, String?).self) { group in
-            for id in sources.map(\.id) {
-                guard let source = try? SourceManager.shared.source(id) else { continue }
-                group.addTask {
-                    do { return (id, try await source.search(text, page: 1).items, nil) } catch { return (id, nil, error.localizedDescription) }
-                }
-            }
-            for await (id, items, error) in group {
-                guard !Task.isCancelled, let index = results.firstIndex(where: { $0.id == id }) else { continue }
+        let jobs = sources.map(\.id).map { id in
+            Task { @MainActor in
+                var items: [SManga]?, problem: String?
+                do { items = try await SourceManager.shared.source(id).search(text, page: 1).items } catch { problem = error.localizedDescription }
+                guard !Task.isCancelled, let index = results.firstIndex(where: { $0.id == id }) else { return }
                 results[index].items = items
-                results[index].error = error
+                results[index].error = problem
             }
         }
+        await withTaskCancellationHandler {
+            for job in jobs { await job.value }
+        } onCancel: { jobs.forEach { $0.cancel() } }
     }
 }
 

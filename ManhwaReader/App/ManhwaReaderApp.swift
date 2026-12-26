@@ -52,11 +52,12 @@ final class Router: ObservableObject {
     }
     @Published var reading: Reading?
     @Published var website: Website?
-    /// A chapter of a series that was added from the browser.
+    /// A chapter that is read on its website, in full screen.
     @Published var webChapter: Chapter?
     /// The app cannot see how far you read on a website, so it asks when the page closes.
     @Published var askFinished: Chapter?
-    private var onWebsite: Chapter?
+    /// The website chapter on screen right now.
+    var onWebsite: Chapter?
 
     func websiteClosed() {
         if let chapter = onWebsite, !chapter.read, !AppSettings.shared.incognito { askFinished = chapter }
@@ -64,14 +65,7 @@ final class Router: ObservableObject {
     }
 
     func read(_ chapter: Chapter) {
-        if chapter.externalURL != nil, chapter.manga?.sourceID.hasPrefix(WebSource.prefix) == true {
-            webChapter = chapter
-        } else if let link = chapter.externalURL {
-            open(link)
-            onWebsite = chapter
-            Library.recordHistory(chapter)
-            Store.save()
-        } else if let manga = chapter.manga { reading = Reading(manga: manga, chapter: chapter) }
+        if chapter.externalURL != nil { webChapter = chapter } else if let manga = chapter.manga { reading = Reading(manga: manga, chapter: chapter) }
     }
 
     func open(_ address: String?) {
