@@ -64,6 +64,9 @@ enum RepoParser {
             }
             return (URL(string: repoURL)?.pathComponents.dropFirst().first ?? "Mihon repository", items)
         }
+        let start = String(decoding: data.prefix(500), as: UTF8.self).lowercased()
+        if start.contains("<html") || start.contains("<!doctype") { throw AppError("This is a website, not a repository. Open it in Browse > Web instead.") }
+        if repoURL.lowercased().hasSuffix(".pb") { throw AppError("This is a list of Android extensions for Mihon. They cannot run in this app.") }
         throw AppError("This address is not an extension repository.")
     }
 }

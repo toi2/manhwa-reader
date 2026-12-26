@@ -270,4 +270,62 @@ final class AppFlowTests: XCTestCase {
         snap("56-web-next")
         app.buttons["closeWebChapter"].tap()
     }
+
+    /// Opens one series from the Migrate section, with series from two kinds of sources in the library.
+    func testMigrateOne() {
+        app.launchArguments = ["-inMemory"]
+        app.launch()
+        openTab("Browse")
+        wait(app.buttons["Sources"])
+        app.buttons["Sources"].firstMatch.tap()
+        wait(app.staticTexts["WEBTOON"])
+        app.staticTexts["WEBTOON"].firstMatch.tap()
+        wait(app.buttons["Open WEBTOON"])
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("https://www.webtoons.com/en/fantasy/tower-of-god/list?title_no=95\n")
+        wait(app.buttons["mangaCard"].firstMatch)
+        sleep(2)
+        app.buttons["mangaCard"].firstMatch.tap()
+        wait(app.buttons["chapterRow"].firstMatch)
+        app.buttons["Add to Library"].firstMatch.tap()
+        wait(app.buttons["Reading"])
+        app.buttons["Reading"].tap()
+        app.navigationBars.buttons["Add"].tap()
+        wait(app.buttons["In Library"].firstMatch)
+
+        // Downloading explains itself instead of doing nothing.
+        app.buttons["More"].firstMatch.tap()
+        wait(app.buttons["Download"].firstMatch)
+        app.buttons["Download"].firstMatch.tap()
+        wait(app.buttons["Next 5 unread"])
+        app.buttons["Next 5 unread"].tap()
+        wait(app.alerts["These chapters cannot be downloaded"])
+        snap("60-download-notice")
+        app.alerts.buttons["OK"].tap()
+
+        app.tabBars.buttons["Browse"].tap()
+        sleep(1)
+        app.tabBars.buttons["Browse"].tap()
+        wait(app.buttons["Migrate"])
+        app.buttons["Migrate"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Tower of God'")).firstMatch
+        wait(row)
+        snap("61-migrate-list")
+        row.tap()
+        sleep(4)
+        snap("62-migrate-search")
+        XCTAssertEqual(app.state, .runningForeground, "The app stopped")
+        let result = app.buttons["mangaCard"].firstMatch
+        wait(result, 40)
+        sleep(2)
+        snap("63-migrate-results")
+        result.tap()
+        wait(app.alerts["Move this series?"])
+        snap("64-migrate-confirm")
+        app.alerts.buttons["Move"].tap()
+        sleep(12)
+        snap("65-migrate-done")
+        XCTAssertEqual(app.state, .runningForeground, "The app stopped")
+    }
 }

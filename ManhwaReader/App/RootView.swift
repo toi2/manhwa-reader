@@ -8,6 +8,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @State private var locked = AppSettings.shared.appLock
     @State private var covered = false
+    @ObservedObject private var downloads = DownloadManager.shared
 
     var body: some View {
         TabView {
@@ -24,6 +25,9 @@ struct RootView: View {
             Button("Mark as read") { Library.setRead([chapter], true) }
             Button("Not yet", role: .cancel) {}
         } message: { Text($0.name) }
+        .alert("These chapters cannot be downloaded", isPresented: Binding(get: { downloads.notice != nil }, set: { if !$0 { downloads.notice = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(downloads.notice ?? "") }
         .overlay { shield }
         .modifier(Themed())
         .onChange(of: phase) { _, new in

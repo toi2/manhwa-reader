@@ -5,6 +5,10 @@ on:
     branches: [main, dev]
     paths-ignore: ["**.md"]
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Run just this test, such as ManhwaReaderUITests/AppFlowTests/testMigrateOne"
+        default: ""
 
 permissions:
   contents: write
@@ -30,6 +34,7 @@ jobs:
           xcodegen generate
 
       - name: Build for iPhone (unsigned)
+        if: "!inputs.only"
         run: |
           set -o pipefail
           xcodebuild build \
@@ -44,13 +49,15 @@ jobs:
       # Changes are tested on the dev branch before they reach main.
       - name: Test on a simulated iPhone
         if: github.ref != 'refs/heads/main'
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
           set -o pipefail
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'Pro' in x['name'] and 'iPhone' in x['name']][-1])")
           xcodebuild test \
             -project ManhwaReader.xcodeproj -scheme ManhwaReader \
             -destination "id=$ID" -derivedDataPath build-test \
-            -resultBundlePath tests.xcresult CODE_SIGNING_ALLOWED=NO \
+            -resultBundlePath tests.xcresult CODE_SIGNING_ALLOWED=NO ${ONLY:+"-only-testing:$ONLY"} \
             2>&1 | tee test.log | grep -E "error:|Test Case.*(passed|failed)|\*\*"
 
       - name: Save screenshots
@@ -58,6 +65,9 @@ jobs:
         run: |
           mkdir -p shots
           [ -d tests.xcresult ] && xcrun xcresulttool export attachments --path tests.xcresult --output-path shots || true
+          # Crash reports say exactly where the app stopped.
+          mkdir -p shots/crashes
+          cp ~/Library/Logs/DiagnosticReports/ManhwaReader*.ips shots/crashes/ 2>/dev/null || true
 
       - uses: actions/upload-artifact@v7
         if: always() && github.ref != 'refs/heads/main'
@@ -66,6 +76,7 @@ jobs:
           path: shots/
 
       - name: Package the .ipa
+        if: "!inputs.only"
         run: |
           mkdir -p dist/Payload
           cp -R build/Build/Products/Release-iphoneos/ManhwaReader.app dist/Payload/
@@ -75,12 +86,13 @@ jobs:
           ls -la dist
 
       - uses: actions/upload-artifact@v7
+        if: "!inputs.only"
         with:
           name: ManhwaReader
           path: dist/
 
       - name: Publish release
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && !inputs.only
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
