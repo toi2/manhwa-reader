@@ -271,8 +271,7 @@ final class AppFlowTests: XCTestCase {
         app.buttons["closeWebChapter"].tap()
     }
 
-    /// Opens one series from the Migrate section, with series from two kinds of sources in the library.
-    func testMigrateOne() {
+    private func addTowerOfGod() {
         app.launchArguments = ["-inMemory"]
         app.launch()
         openTab("Browse")
@@ -293,9 +292,12 @@ final class AppFlowTests: XCTestCase {
         app.buttons["Reading"].tap()
         app.navigationBars.buttons["Add"].tap()
         wait(app.buttons["In Library"].firstMatch)
+    }
 
+    func testWebsiteOnlyDownload() {
+        addTowerOfGod()
         // Downloading explains itself instead of doing nothing.
-        app.buttons["More"].firstMatch.tap()
+        app.navigationBars.buttons["More"].firstMatch.tap()
         wait(app.buttons["Download"].firstMatch)
         app.buttons["Download"].firstMatch.tap()
         wait(app.buttons["Next 5 unread"])
@@ -303,7 +305,11 @@ final class AppFlowTests: XCTestCase {
         wait(app.alerts["These chapters cannot be downloaded"])
         snap("60-download-notice")
         app.alerts.buttons["OK"].tap()
+    }
 
+    /// Opens one series from the Migrate section and moves it.
+    func testMigrateOne() {
+        addTowerOfGod()
         app.tabBars.buttons["Browse"].tap()
         sleep(1)
         app.tabBars.buttons["Browse"].tap()
@@ -316,7 +322,7 @@ final class AppFlowTests: XCTestCase {
         sleep(4)
         snap("62-migrate-search")
         XCTAssertEqual(app.state, .runningForeground, "The app stopped")
-        let result = app.buttons["mangaCard"].firstMatch
+        let result = app.buttons["searchResult"].firstMatch
         wait(result, 40)
         sleep(2)
         snap("63-migrate-results")

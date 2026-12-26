@@ -205,6 +205,7 @@ struct GlobalSearchView: View {
                                         Button {
                                             if let onPick { onPick(result.id, item) } else { opened = Library.manga(for: item, sourceID: result.id) }
                                         } label: { MangaCard(title: item.title, cover: item.cover).frame(width: 110) }.buttonStyle(.plain)
+                                        .accessibilityIdentifier("searchResult")
                                     }
                                 }
                             }
