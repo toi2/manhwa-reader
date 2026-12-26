@@ -80,7 +80,7 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         view.accessibilityIdentifier = "browserPage"
         watchers = [
             view.observe(\.estimatedProgress) { [weak self] v, _ in MainActor.assumeIsolated { self?.progress = v.estimatedProgress } },
-            view.observe(\.isLoading) { [weak self] v, _ in MainActor.assumeIsolated { self?.isLoading = v.isLoading } },
+            view.observe(\.isLoading) { [weak self] v, _ in MainActor.assumeIsolated { self?.loadingChanged(v.isLoading) } },
             view.observe(\.canGoBack) { [weak self] v, _ in MainActor.assumeIsolated { self?.canGoBack = v.canGoBack } },
             view.observe(\.canGoForward) { [weak self] v, _ in MainActor.assumeIsolated { self?.canGoForward = v.canGoForward } },
             // Also catches sites that change the address without loading a new page.
@@ -89,6 +89,12 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         ]
         webView = view
         return view
+    }
+
+    private func loadingChanged(_ loading: Bool) {
+        isLoading = loading
+        // A slow page may finish after the first search gave up, so look again.
+        if !loading, !forReading, series == nil { detect() }
     }
 
     /// Looks a few times, because many sites fill in their chapter list late.
