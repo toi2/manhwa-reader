@@ -107,8 +107,26 @@ final class ReaderModel: ObservableObject {
         if chapter.downloaded {
             list = DownloadManager.files(key).map { ImageRequest(url: $0.absoluteString) }
         } else {
-            let pages = try await SourceManager.shared.source(manga.sourceID).pages(chapter.remoteID)
-            list = pages.map { ImageRequest(url: $0.url, headers: $0.headers ?? [:]) }
+            let localPages = await LocalDiskDownloader.shared.localPages(
+                seriesId: manga.key,
+                chapterId: key
+            )
+            if !localPages.isEmpty {
+                list = localPages.map { ImageRequest(url: $0.absoluteString) }
+            } else {
+                let pages = try await SourceManager.shared.source(manga.sourceID).pages(chapter.remoteID)
+                let remoteURLs = pages.compactMap { URL(string: $0.url) }
+                let resolved = await OfflineChapterLoader.resolvePages(
+                    seriesId: manga.key,
+                    chapterId: key,
+                    remotePages: remoteURLs
+                )
+                if resolved.first?.isFileURL == true {
+                    list = resolved.map { ImageRequest(url: $0.absoluteString) }
+                } else {
+                    list = pages.map { ImageRequest(url: $0.url, headers: $0.headers ?? [:]) }
+                }
+            }
         }
         guard !list.isEmpty else { throw AppError("This chapter has no pages.") }
         chapter.pageCount = list.count

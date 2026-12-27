@@ -320,6 +320,8 @@ struct WebChapterView: View {
     @State var chapter: Chapter
     @StateObject private var model = BrowserModel(forReading: true)
     @Environment(\.dismiss) private var dismiss
+    @State private var isDownloadingOffline = false
+    @State private var offlineStatus: String?
 
     private func neighbour(_ step: Int) -> Chapter? {
         guard let manga = chapter.manga else { return nil }
@@ -349,6 +351,11 @@ struct WebChapterView: View {
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1).accessibilityIdentifier("webChapterName")
             }
             .frame(maxWidth: .infinity)
+            Button("Save offline", systemImage: isDownloadingOffline ? "arrow.down.circle.dotted" : "arrow.down.circle") {
+                Task { await saveOffline() }
+            }
+            .labelStyle(.iconOnly)
+            .disabled(isDownloadingOffline)
             Button("Reload", systemImage: "arrow.clockwise") { model.webView?.reload() }.labelStyle(.iconOnly)
         }
         .padding(.horizontal).padding(.vertical, 8)
@@ -388,5 +395,30 @@ struct WebChapterView: View {
         if step > 0, !chapter.read, !AppSettings.shared.incognito { Library.setRead([chapter], true) }
         chapter = next
         open()
+    }
+
+    private func saveOffline() async {
+        guard let webView = model.webView else { return }
+        isDownloadingOffline = true
+        defer { isDownloadingOffline = false }
+        let referer = webView.url ?? chapter.externalURL.flatMap(URL.init)
+        let seriesId = chapter.manga?.key ?? "unknown_series"
+        let chapterId = chapter.key
+        do {
+            let urls = try await WebImageExtractor.shared.extractImageURLs(from: webView)
+            let saved = try await LocalDiskDownloader.shared.downloadChapter(
+                seriesId: seriesId,
+                chapterId: chapterId,
+                imageURLs: urls,
+                referer: referer
+            ) { done, total in
+                Task { @MainActor in
+                    offlineStatus = "Saved \(done)/\(total)"
+                }
+            }
+            offlineStatus = "Downloaded \(saved.count) pages"
+        } catch {
+            model.errorText = error.localizedDescription
+        }
     }
 }
