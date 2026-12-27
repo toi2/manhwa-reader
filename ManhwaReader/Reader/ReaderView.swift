@@ -8,7 +8,7 @@ struct ReaderView: View {
     @State private var showBars = false
     @State private var showSettings = false
     @State private var scrub: Double?
-    @State private var originalBrightness = UIScreen.main.brightness
+    @State private var originalBrightness: CGFloat = 0.5
     @State private var modeRaw: String?
 
     init(manga: Manga, chapter: Chapter) {
@@ -54,6 +54,7 @@ struct ReaderView: View {
         .persistentSystemOverlays(showBars ? .automatic : .hidden)
         .sheet(isPresented: $showSettings) { ReaderSettingsSheet(manga: model.manga, modeRaw: $modeRaw).presentationDetents([.medium, .large]) }
         .onAppear {
+                originalBrightness = UIScreen.main.brightness
             model.open(model.chapter)
             UIApplication.shared.isIdleTimerDisabled = settings.keepAwake
             Orientation.set(settings.rotationLock)

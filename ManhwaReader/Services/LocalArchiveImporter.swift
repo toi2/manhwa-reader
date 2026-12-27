@@ -182,14 +182,17 @@ final class LocalArchiveImporter: ObservableObject {
                 try LocalFiles.save(saved, for: seriesID)
                 progress = Double(index + 1) / Double(new.count)
             }
-        } catch { errorText = error.localizedDescription }
+        } catch { errorText = error.localizedDescription; break }
         guard !saved.isEmpty else {
             if existing == nil, let folder = try? LocalFiles.directory(seriesID) { try? FileManager.default.removeItem(at: folder) }
             return nil
         }
         let name = title.trimmingCharacters(in: .whitespaces)
         let manga = existing ?? Library.manga(for: SManga(id: seriesID, title: name.isEmpty ? "Imported comic" : name), sourceID: LocalSource.id)
-        do { try await Library.refresh(manga) } catch { errorText = error.localizedDescription }
+        do { try await Library.refresh(manga) } catch {
+                    errorText = error.localizedDescription
+                    break
+                }
         for chapter in manga.chapters {
             let pages = LocalFiles.pages(chapter.remoteID).count
             chapter.downloaded = pages > 0

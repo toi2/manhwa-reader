@@ -173,7 +173,7 @@ final class DownloadManager: ObservableObject {
 
     /// Tries a page three times when the connection drops. HTTP already waits and retries when a site is busy.
     private nonisolated static func fetch(_ page: SPage) async throws -> Data {
-        for attempt in 1...2 {
+        for attempt in 1...1 {
             do { return try await ImagePipeline.shared.data(page.url, headers: page.headers ?? [:]) } catch let error as URLError where error.code != .cancelled {
                 try await Task.sleep(for: .seconds(attempt * 2))
             }

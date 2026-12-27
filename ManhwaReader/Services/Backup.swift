@@ -223,7 +223,7 @@ enum MihonBackup {
         if flags & 2 != 0 { i += 2 }
         guard i < bytes.count - 8 else { throw broken }
 
-        let body = Data(bytes[i..<(bytes.count - 8)])
+        let body = Data(bytes[i..<max(i, bytes.count - 8)])
         var output = Data()
         do {
             let filter = try OutputFilter(.decompress, using: .zlib) { if let chunk = $0 { output.append(chunk) } }
