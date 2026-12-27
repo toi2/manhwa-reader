@@ -155,7 +155,7 @@ final class ReaderController: UIViewController, UICollectionViewDataSource, UICo
             collection.reloadData()
             collection.layoutIfNeeded()
             if !items.isEmpty {
-                resume = !config.mode.isPaged && model.startFraction > 0 ? (model.startItem, model.startFraction) : nil
+                resume = !config.mode.isPaged && model.startFraction > 0 ? (item: model.startItem, fraction: CGFloat(model.startFraction)) : nil
                 show(model.startItem, animated: false)
                 applyResume()
                 preload(around: model.startItem)
