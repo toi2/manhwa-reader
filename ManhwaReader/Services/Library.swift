@@ -207,13 +207,8 @@ enum Library {
         new.inLibrary = true
         new.categories = old.categories
         if let tracking = old.tracking {
-            let cloned = new.tracking ?? TrackingRecord(service: tracking.service, remoteID: tracking.remoteID)
-            cloned.remoteID = tracking.remoteID
-            cloned.title = tracking.title
-            cloned.progress = tracking.progress
-            cloned.status = tracking.status
-            cloned.score = tracking.score
-            new.tracking = cloned
+            old.tracking = nil
+            new.tracking = tracking
         new.recount()
         old.inLibrary = false
         old.categories = []

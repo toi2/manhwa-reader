@@ -92,7 +92,7 @@ final class ReaderModel: ObservableObject {
                 generation += 1
                 isLoading = false
                 Library.recordHistory(target)
-                scheduleSave()
+                Store.save()
             } catch {
                 guard !Task.isCancelled else { return }
                 isLoading = false

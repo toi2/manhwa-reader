@@ -182,7 +182,7 @@ final class LocalArchiveImporter: ObservableObject {
                 try LocalFiles.save(saved, for: seriesID)
                 progress = Double(index + 1) / Double(new.count)
             }
-        } catch { errorText = error.localizedDescription; break }
+        } catch { errorText = error.localizedDescription }
         guard !saved.isEmpty else {
             if existing == nil, let folder = try? LocalFiles.directory(seriesID) { try? FileManager.default.removeItem(at: folder) }
             return nil
