@@ -242,6 +242,6 @@ final class DownloadManager: ObservableObject {
             try? FileManager.default.removeItem(at: dir)
             chapter.downloaded = false
         }
-        self.start(chapters)
+        self.add(chapters)
     }
 }
