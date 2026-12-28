@@ -200,4 +200,11 @@ final class ReaderModel: ObservableObject {
         manga.recount()
         Store.save()
     }
+
+    static func localPages(for chapterKey: String) -> [URL] {
+        DownloadManager.files(chapterKey).filter { url in
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+            return size > 0
+        }
+    }
 }

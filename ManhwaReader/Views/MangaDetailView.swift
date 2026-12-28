@@ -218,7 +218,7 @@ struct MangaDetailView: View {
                 Spacer()
                 Button("Bookmark", systemImage: "bookmark") { Library.setBookmarked(chosen, true); self.selection = nil }
                 Spacer()
-                Button("Download", systemImage: "arrow.down.circle") { DownloadManager.shared.add(chosen.sorted { $0.number < $1.number }); self.selection = nil }
+                Button("Download", systemImage: "arrow.down.circle") { DownloadManager.shared.enqueueOverwrite(chosen.sorted { $0.number < $1.number }); self.selection = nil }
                 Spacer()
                 Button("Delete download", systemImage: "trash") { DownloadManager.shared.delete(chosen); self.selection = nil }
             }
@@ -268,7 +268,7 @@ struct MangaDetailView: View {
         var list = Library.readingOrder(manga).filter { !$0.read && !$0.downloaded }
         // The reading order leaves out website chapters. Pass them on, so the app can explain why nothing downloads.
         if list.isEmpty { list = manga.chapters.filter { $0.externalURL != nil } }
-        DownloadManager.shared.add(Array(list.prefix(count ?? list.count)))
+        DownloadManager.shared.enqueueOverwrite(Array(list.prefix(count ?? list.count)))
     }
 
     private var options: some View {

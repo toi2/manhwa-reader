@@ -46,13 +46,9 @@ final class DownloadManager: ObservableObject {
     }
 
     func add(_ chapters: [Chapter]) {
-        let websiteOnly = chapters.filter { $0.externalURL != nil }
-        if let first = websiteOnly.first {
-            let place = first.manga.map { SourceManager.shared.name($0.sourceID) } ?? "The website"
-            notice = "\(place) chapters open on the website, so they cannot be saved in this app." + (websiteOnly.count < chapters.count ? " The other chapters are downloading." : "")
-        }
+
         var order = (items().last?.order ?? 0) + 1
-        for chapter in chapters where !chapter.downloaded && chapter.externalURL == nil && chapter.manga?.sourceID != LocalSource.id && !queued.contains(chapter.key) {
+        for chapter in chapters where !chapter.downloaded && chapter.manga?.sourceID != LocalSource.id && !queued.contains(chapter.key) {
             Store.context.insert(DownloadItem(chapter: chapter, order: order))
             queued.insert(chapter.key)
             order += 1
