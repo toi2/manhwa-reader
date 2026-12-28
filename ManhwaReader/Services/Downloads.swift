@@ -233,6 +233,8 @@ final class DownloadManager: ObservableObject {
         delete(all)
     }
 
+
+
     // MARK: Overwrite Bulk Queue
     func enqueueOverwrite(_ chapters: [Chapter]) {
         for chapter in chapters {
@@ -240,6 +242,6 @@ final class DownloadManager: ObservableObject {
             try? FileManager.default.removeItem(at: dir)
             chapter.downloaded = false
         }
-        enqueue(chapters)
+        self.enqueue(chapters)
     }
 }

@@ -8,7 +8,7 @@ enum WebImageExtractorError: Error {
 
 @MainActor
 final class WKWebImageExtractor {
-    static let shared = WebImageExtractor()
+    static let shared = WKWebImageExtractor()
     private init() {}
 
     func extractImageURLs(from webView: WKWebView) async throws -> [URL] {
