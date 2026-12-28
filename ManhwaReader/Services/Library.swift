@@ -215,6 +215,7 @@ enum Library {
         Store.save()
     }
 }
+}
 
 /// Checks the whole library for new chapters.
 @MainActor
