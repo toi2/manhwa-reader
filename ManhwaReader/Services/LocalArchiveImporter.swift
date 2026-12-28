@@ -191,7 +191,6 @@ final class LocalArchiveImporter: ObservableObject {
         let manga = existing ?? Library.manga(for: SManga(id: seriesID, title: name.isEmpty ? "Imported comic" : name), sourceID: LocalSource.id)
         do { try await Library.refresh(manga) } catch {
                     errorText = error.localizedDescription
-                    break
                 }
         for chapter in manga.chapters {
             let pages = LocalFiles.pages(chapter.remoteID).count

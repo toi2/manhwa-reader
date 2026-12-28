@@ -248,4 +248,3 @@ final class LibraryUpdater: ObservableObject {
         summary = text
     }
 }
-}
