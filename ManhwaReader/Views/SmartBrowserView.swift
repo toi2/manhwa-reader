@@ -405,7 +405,7 @@ struct WebChapterView: View {
         let seriesId = chapter.manga?.key ?? "unknown_series"
         let chapterId = chapter.key
         do {
-            let urls = try await WebImageExtractor.shared.extractImageURLs(from: webView)
+            let urls = try await WKWebImageExtractor.shared.extractImageURLs(from: webView)
             let saved = try await LocalDiskDownloader.shared.downloadChapter(
                 seriesId: seriesId,
                 chapterId: chapterId,

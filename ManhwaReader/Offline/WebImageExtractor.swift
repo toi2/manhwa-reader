@@ -7,7 +7,7 @@ enum WebImageExtractorError: Error {
 }
 
 @MainActor
-final class WebImageExtractor {
+final class WKWebImageExtractor {
     static let shared = WebImageExtractor()
     private init() {}
 

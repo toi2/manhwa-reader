@@ -232,4 +232,14 @@ final class DownloadManager: ObservableObject {
         let all = (try? Store.context.fetch(FetchDescriptor<Chapter>(predicate: #Predicate { $0.downloaded }))) ?? []
         delete(all)
     }
+
+    // MARK: Overwrite Bulk Queue
+    func enqueueOverwrite(_ chapters: [Chapter]) {
+        for chapter in chapters {
+            let dir = Self.location(chapter.key)
+            try? FileManager.default.removeItem(at: dir)
+            chapter.downloaded = false
+        }
+        enqueue(chapters)
+    }
 }
