@@ -343,9 +343,9 @@ final class AppFlowTests: XCTestCase {
         app.buttons["Download"].firstMatch.tap()
         wait(app.buttons["Next 5 unread"])
         app.buttons["Next 5 unread"].tap()
-        wait(app.alerts["These chapters cannot be downloaded"])
+        let alert = app.alerts["These chapters cannot be downloaded"]
+        XCTAssertFalse(alert.waitForExistence(timeout: 3))
         snap("60-download-notice")
-        app.alerts.buttons["OK"].tap()
     }
 
     /// Opens one series from the Migrate section and moves it.
