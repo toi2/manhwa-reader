@@ -167,18 +167,38 @@ final class DownloadManager: ObservableObject {
     }
 
     private nonisolated static func save(_ page: SPage, to file: URL) async throws {
-        if FileManager.default.fileExists(atPath: file.path) { return }
-        try await fetch(page).write(to: file, options: .atomic)
+        let fm = FileManager.default
+        if fm.fileExists(atPath: file.path) {
+            let size = (try? fm.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue ?? 0
+            if size > 0 { return }
+            try? fm.removeItem(at: file)
+        }
+        try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let data = try await fetch(page)
+        try data.write(to: file, options: .atomic)
     }
 
-    /// Tries a page three times when the connection drops. HTTP already waits and retries when a site is busy.
+    /// Tries a page up to three times on transient network or cancellation-safe errors.
     private nonisolated static func fetch(_ page: SPage) async throws -> Data {
-        for attempt in 1...1 {
-            do { return try await ImagePipeline.shared.data(page.url, headers: page.headers ?? [:]) } catch let error as URLError where error.code != .cancelled {
-                try await Task.sleep(for: .seconds(attempt * 2))
+        let headers = page.headers ?? [:]
+        var lastError: Error?
+        for attempt in 1...3 {
+            do {
+                let data = try await ImagePipeline.shared.data(page.url, headers: headers)
+                if !data.isEmpty { return data }
+                lastError = URLError(.zeroByteResource)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let error as URLError where error.code == .cancelled {
+                throw error
+            } catch {
+                lastError = error
+            }
+            if attempt < 3 {
+                try? await Task.sleep(for: .seconds(attempt * 2))
             }
         }
-        return try await ImagePipeline.shared.data(page.url, headers: page.headers ?? [:])
+        throw lastError ?? URLError(.cannotLoadFromNetwork)
     }
 
     // MARK: Files
